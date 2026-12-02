@@ -21,7 +21,7 @@ import {
   rememberKill,
   rollSession,
   sessionTuning,
-  settleKill,
+  forgetKiller,
   worstKiller,
   type SessionPlan,
 } from './heroSession';
@@ -70,7 +70,6 @@ import {
   attackedRecently,
   canAttackActor,
   declineInvite,
-  formationSpot,
   hasSkull,
   invite,
   isPzLocked,
@@ -86,6 +85,7 @@ import {
   skullOf,
   skullSeenBy,
   UNJUST_KILLS_FOR_RED,
+  PK_ARM_MS,
   UNJUST_WINDOW_MS,
 } from '../social/social';
 import { engageNeed, power, sideStrength, warEnemiesNear, warOdds } from './heroWar';
@@ -214,6 +214,8 @@ export interface HeroBrainState {
   kite?: { dir: 1 | -1; flipAt: number; pullId: string | null; pullUntil: number };
   /** Ida à vila pedida por você no painel do grupo (vale mesmo com o líder fora da vila). */
   townOrdered?: boolean;
+  /** Formação "segurar posição" e o grupo lurando: o ponto onde ele fica parado. */
+  holdAt?: { x: number; y: number } | null;
   summonTo?: string;
   /** Poções de mana bebidas (instante, mana): o consumo real decide o estoque de mana, como o de vida. */
   manaLog: { at: number; mana: number }[];
@@ -237,6 +239,14 @@ export interface HeroBrainState {
   raidIntel?: { x: number; y: number; at: number } | null;
   nextRaidAt?: number;
   nextWarThinkAt?: number;
+  /** Correndo para a vila sem poção nenhuma, ignorando criaturas e personagens no caminho. */
+  dryRun?: boolean;
+  /** Morreu com caveira vermelha: compra o mais barato e caça com cuidado enquanto ela durar. */
+  diedRed?: boolean;
+  /** Último passo para fora de um quase-cerco (evita ficar dançando). */
+  nearTrapAt?: number;
+  /** Por que começou o PK atual (a vingança termina quando a briga acaba). */
+  pkWhy?: 'greed' | 'revenge' | 'war';
   /** Pedido de ajuda à guilda contra um inimigo: até quando espera os chamados e quando pode pedir de novo. */
   warCallUntil?: number;
   nextWarCallAt?: number;
@@ -491,6 +501,9 @@ export const heroHelpers = {
   fightSpells: (w: World, h: HeroEntity, target: MonsterEntity): void => fightSpells(w, h, target, 0),
   /** Etapa do mercado (com a janela do corretor aberta). */
   marketing: (w: World, h: HeroEntity): void => marketing(w, h),
+  /** Começa um PK (testes). */
+  startPk: (w: World, h: HeroEntity, id: string, why: 'greed' | 'revenge' | 'war'): boolean => startPk(w, h, id, why),
+  setMode: (w: World, h: HeroEntity, mode: HeroMode): void => setMode(w, h, mode),
   /** Um passo da sobrevivência (poções, curas, fuga). */
   survive: (w: World, h: HeroEntity): void => survive(w, h),
   /** Um passo da caça (escolha do próximo alvo). */
@@ -615,8 +628,31 @@ function needMargin(w: World, h: HeroEntity): number {
     Math.min(3, alliesNear(w, h)) * 0.15 +
     // quem luta de longe não aguenta ser cercado (as criaturas contornam e tomam as casas em volta): mais folga
     (isRanged(h.character.vocation) ? 0.2 : 0) +
-    personaOf(h.hero.temperament).margin
+    personaOf(h.hero.temperament).margin +
+    (redCautious(w, h) ? 0.6 : 0) // caveira vermelha depois de morrer: só o que é bem tranquilo
   );
+}
+
+/** Morreu com a caveira vermelha e ela ainda vale: caça com cuidado e compra barato. */
+function redCautious(w: World, h: HeroEntity): boolean {
+  if (!h.brain.diedRed) return false;
+  if (skullOf(w, h.id)?.kind !== 'red') {
+    h.brain.diedRed = false;
+    return false;
+  }
+  return true;
+}
+
+/** Personagem de fora do grupo, de nível bem mais alto, a até `r` tiles. */
+function strongerPlayerNear(w: World, h: HeroEntity, at: { x: number; y: number }, r: number): boolean {
+  return allActors(w).some(
+    (a) => a !== h && !a.dead && !sameParty(w, h.id, a.id) && chebyshev(a, at) <= r && a.character.level > h.character.level + 3,
+  );
+}
+
+/** Gente de fora do grupo a até `r` tiles (aglomeração). */
+function crowdNear(w: World, h: HeroEntity, at: { x: number; y: number }, r: number): number {
+  return allActors(w).filter((a) => a !== h && !a.dead && !sameParty(w, h.id, a.id) && chebyshev(a, at) <= r).length;
 }
 
 /** Criaturas "de mentira" (vida cheia) para a régua avaliar uma área antes de ir até ela. */
@@ -698,6 +734,9 @@ export function bestUpgrade(
   onlySlot?: string,
 ): { itemId: string; price: number; shopId: string } | null {
   let best: { itemId: string; price: number; shopId: string; gain: number } | null = null;
+  // caveira vermelha depois de morrer (perdeu tudo): só o barato — no máximo 1/4 do que tem
+  const cheap = redCautious(w, h);
+  if (cheap) budget = Math.min(budget, Math.max(60, (h.character.gold + h.character.bankGold) * 0.25));
   for (const shop of Object.values(w.data.shops))
     for (const o of shop.sells) {
       const def = w.data.items[o.itemId];
@@ -715,7 +754,7 @@ export function bestUpgrade(
       if (gain < 5) continue; // melhora irrelevante não vale a viagem nem o ouro
       // ganho por moeda, mas preço abaixo de 15% do orçamento conta como 15%: com dinheiro, a peça barata não leva
       // vantagem (antes um nível 35 que perdeu tudo comprava a clava de madeira de 25 de ouro com 8 mil no banco)
-      const floor = Math.max(1, budget * 0.15);
+      const floor = cheap ? 1 : Math.max(1, budget * 0.15);
       if (!best || gain / Math.max(o.price, floor) > best.gain / Math.max(best.price, floor))
         best = { itemId: o.itemId, price: o.price, shopId: shop.id, gain };
     }
@@ -778,9 +817,15 @@ function setMode(w: World, h: HeroEntity, mode: HeroMode, durationMs = 0): void 
     b.huntXp = 0;
     b.huntStartedAt = w.now;
   }
+  // saindo de uma briga de vingança que não terminou com a morte dele: a tentativa conta — a vingança é uma só
+  if (mode !== 'pk' && b.mode === 'pk' && b.pkWhy === 'revenge' && b.grudge && b.grudge.id === b.pkTargetId) {
+    const foe = actorById(w, b.pkTargetId);
+    if (foe && !foe.dead) endRevenge(w, h, foe, false);
+  }
   if (mode !== 'pk') b.pkTargetId = null;
   if (mode !== 'follow') h.following = false;
   if (mode !== 'town') b.townOrdered = false;
+  if (mode !== 'retreat') b.dryRun = false;
   h.brain.mode = mode;
   h.brain.modeUntil = durationMs ? w.now + durationMs : 0;
   h.brain.stepStartedAt = w.now;
@@ -814,7 +859,17 @@ export function updateHeroBrain(w: World, h: HeroEntity): void {
       else heroSay(w, h, 'death', { monster: b.lastHitBy ?? 'aquele monstro' }, 0);
       b.pkLostTo = null;
       restoreMainWeapon(w, h);
+      // caveira vermelha: perdeu tudo — compra barato e caça com cuidado enquanto ela durar
+      b.diedRed = skullOf(w, h.id)?.kind === 'red';
       setMode(w, h, 'decide');
+      // em grupo: nunca volta sem poção — compra vida e mana antes (se tiver dinheiro), seja qual for a ordem
+      if (partyOf(w, h.id) && canResupply(w, h) && !isPzLocked(w, h.id)) {
+        planTown(w, h, undefined, 'decide', true);
+        if ((b.mode as HeroMode) === 'town') {
+          b.townOrdered = true;
+          heroSay(w, h, 'deathRestock', {}, 0);
+        }
+      }
     }
     return;
   }
@@ -831,6 +886,12 @@ export function updateHeroBrain(w: World, h: HeroEntity): void {
   }
   survive(w, h);
   stayWithHuman(w, h);
+  // caveira vermelha depois de morrer: personagem mais forte chegou perto da caça — troca de área
+  if (b.mode === 'hunt' && redCautious(w, h) && !engagedByMonsters(w, h) && strongerPlayerNear(w, h, h, 10)) {
+    if (b.quarry) b.avoid[b.quarry] = w.now + 5 * 60000;
+    heroSay(w, h, 'dangerSeen', { player: 'alguém mais forte' }, 120000);
+    setMode(w, h, 'decide');
+  }
   // a cura do grupo vem antes de qualquer outra decisão (até do "jeito de gente": o curandeiro não some no AFK com o
   // time apanhando)
   if (partyOf(w, h.id)) supportParty(w, h);
@@ -942,7 +1003,7 @@ function unstick(w: World, h: HeroEntity): void {
   const b = h.brain;
   const hurt = w.now - (b.lastHurtAt ?? -Infinity) < 1500;
   const acting = w.now - h.lastAttackAt < 2500 || isMoving(h, w.now) || w.now - b.lastPos.at < 1500;
-  if (!hurt || acting || isPz(w.map, h.x, h.y)) {
+  if (!hurt || acting || isPz(w.map, h.x, h.y) || leaderOnly(w, h)) {
     b.passiveSince = 0;
     return;
   }
@@ -1000,6 +1061,10 @@ function drinkHealth(w: World, h: HeroEntity, idx: number): void {
 function fightBack(w: World, h: HeroEntity): void {
   const b = h.brain;
   if (b.mode === 'pk' || b.mode === 'dead' || isPz(w.map, h.x, h.y)) return;
+  // correndo sem poção: ignora quem bate (só abre caminho se estiver totalmente cercado, ver breakOut)
+  if (b.dryRun && exitsOf(w, h) > 0) return;
+  // dinâmica "só o alvo do líder": não revida em mais ninguém
+  if (leaderOnly(w, h)) return;
   // sem como bater (varinha sem mana e sem mana para magia): ficar "lutando" é ficar parado apanhando — melhor fugir
   if (!canHitNow(w, h)) return;
   const attackers = [...w.monsters.values()].filter(
@@ -1088,7 +1153,8 @@ export function trappedBy(w: World, h: HeroEntity): MonsterEntity[] | null {
 function wantsBreakout(w: World, h: HeroEntity): boolean {
   if (h.character.vocation !== 'knight' || h.brain.mode === 'retreat') return true;
   const pct = hpPct(h);
-  return pct < 0.45 || potionsOf(w, h) <= 5 || (pct < 0.7 && assess(w, h).margin < 1);
+  const ring = [...w.monsters.values()].filter((m) => m.alive && m.targetId === h.id && chebyshev(m, h) <= 1).length;
+  return pct < 0.55 || potionsOf(w, h) <= 5 || (ring >= 3 && pct < 0.75 && assess(w, h).margin < 1.2);
 }
 
 /**
@@ -1113,6 +1179,21 @@ function breakOut(w: World, h: HeroEntity): boolean {
     // ou a de alvo único na mais fraca, com o golpe de misericórdia esperto)
     fightSpells(w, h, weakest, ring.length);
     return true;
+  }
+  // quase cercado (uma saída só e 2+ encostadas): sai pela brecha ANTES de o cerco fechar (morria quem esperava)
+  if (!ring && !isMoving(h, w.now) && w.now - (b.nearTrapAt ?? -Infinity) > 1500 && exitsOf(w, h) === 1) {
+    const touching = [...w.monsters.values()].filter((m) => m.alive && m.targetId === h.id && chebyshev(m, h) <= 1);
+    const hold = h.character.vocation === 'knight' && !wantsBreakout(w, h);
+    if (touching.length >= 2 && !hold) {
+      for (let dx = -1; dx <= 1; dx++)
+        for (let dy = -1; dy <= 1; dy++) {
+          if ((!dx && !dy) || !canEnter(w, h.x + dx, h.y + dy, false, h.id)) continue;
+          if (dx && dy && (isSolid(w.map, h.x + dx, h.y) || isSolid(w.map, h.x, h.y + dy))) continue;
+          b.nearTrapAt = w.now;
+          h.path = null;
+          if (tryStep(w, h, dx, dy, speedOf(w, h), false)) return true;
+        }
+    }
   }
   if (!ring && b.breakoutUntil > w.now) {
     // brecha aberta: sai do meio (uma casa com menos criaturas em volta); dali em diante a lógica de sempre
@@ -1317,6 +1398,23 @@ function survive(w: World, h: HeroEntity): void {
       plunge ||
       lethal ||
       (pct < 0.32 - t.bravery * 0.12 && noPotions);
+  // sem nenhuma poção de vida e com criatura em cima (ou a vida já caindo): corre para a vila ignorando todos — só
+  // fica quem está num grupo seu com a ordem "suicida" (ou se cura sozinho com magia)
+  const suicide = loyalToHuman(w, h) && partyOf(w, h.id)?.supply === 'suicide';
+  if (
+    noPotions &&
+    !selfHeal &&
+    !suicide &&
+    !isPz(w.map, h.x, h.y) &&
+    (attackers.length > 0 || pct < 0.6) &&
+    (h.brain.mode !== 'retreat' || !h.brain.dryRun)
+  ) {
+    heroSay(w, h, 'trappedRun', {}, 30000);
+    h.brain.retreatWhy = `recuperar: sem poção, correndo para a vila (vida=${Math.round(pct * 100)}%)`;
+    if (h.brain.mode !== 'retreat') setMode(w, h, 'retreat');
+    h.brain.dryRun = true;
+    return;
+  }
   // grupo com você de líder (ou chamado por você): não foge nem larga o time — recua para perto dos colegas e segue
   // bebendo; o Knight fica na frente segurando as criaturas
   if (wouldFlee && loyalToHuman(w, h)) {
@@ -1649,7 +1747,8 @@ function scoreQuarries(w: World, h: HeroEntity, explore = false): QuarryScore[] 
     tuning(h).huntLevel;
   const need = needMargin(w, h);
   // quantas da presa ele puxa de uma vez: sozinho 2-3 (o corajoso puxa mais); em grupo, mais uma por colega
-  const pull = Math.min(6, Math.round(2 + t.bravery + alliesNear(w, h)));
+  const cautious = redCautious(w, h);
+  const pull = Math.max(1, Math.min(6, Math.round(2 + t.bravery + alliesNear(w, h))) - (cautious ? 1 : 0));
   const out: QuarryScore[] = [];
   for (const [id, min] of Object.entries(huntLevels(w))) {
     if (min > lvl + 4 || (h.brain.avoid[id] ?? 0) > w.now) continue;
@@ -1694,6 +1793,11 @@ function scoreQuarries(w: World, h: HeroEntity, explore = false): QuarryScore[] 
     if (st && st.ms > 5 * 60000 && id === favoriteHunt(h) && w.now - st.lastDeathAt > 30 * 60000)
       score *= 1.15;
     if (explore && !st) score *= 2.5; // vontade de conhecer uma área nova
+    // caveira vermelha depois de morrer: longe de gente (aglomeração) e, mais ainda, de quem tem nível mais alto
+    if (cautious) {
+      if (spawns.some((s) => strongerPlayerNear(w, h, s, 15))) score *= 0.1;
+      else if (spawns.some((s) => crowdNear(w, h, s, 15) >= 2)) score *= 0.3;
+    }
     out.push({ id, level: min, margin, rate, safety, score });
   }
   // caçador de loot (e, menos, o comerciante): pesa o ouro e os itens que caem por minuto junto com a XP
@@ -2090,6 +2194,8 @@ function castsNow(w: World, h: HeroEntity, adjacent: number): boolean {
  */
 export type ManaEffort = 'easy' | 'normal' | 'heavy';
 function manaEffort(w: World, h: HeroEntity, target?: MonsterEntity | null): ManaEffort {
+  // modo de ataque extremo (grupo): toda luta é "pesada" — tudo de magia e poção de mana cedo
+  if (extremeMode(w, h)) return 'heavy';
   const n = Math.max(engagedAround(w, h, h, 6), target ? 1 : 0);
   const lv = h.character.level;
   const hard = (m: MonsterEntity) => !!m.def.elite || (m.def.level ?? 1) >= lv - 3;
@@ -2107,8 +2213,36 @@ const CHEAP_SPELL: Record<string, string> = {
   knight: 'brutal_strike',
 };
 
+/** O grupo dele está no modo de ataque extremo? */
+function extremeMode(w: World, h: HeroEntity): boolean {
+  return partyOf(w, h.id)?.attackMode === 'extreme';
+}
+
+/**
+ * Modo extremo: a cada brecha, a magia de ataque que mais tira por uso (área inclusive, mesmo numa criatura só),
+ * sem pensar no custo de mana. O Druid ainda guarda mana para curar o grupo; o Knight mantém a Fúria.
+ */
+function extremeSpells(w: World, h: HeroEntity, target: MonsterEntity): void {
+  const voc = h.character.vocation;
+  const manaPct = h.character.mana / Math.max(1, h.stats.maxMana);
+  const reserve = voc === 'druid' && alliesNear(w, h) > 0 ? 0.25 : 0;
+  if (manaPct <= reserve) return;
+  if (voc === 'knight') tryCast(w, h, 'berserk');
+  if (voc === 'paladin' && chebyshev(target, h) <= 6) tryCast(w, h, 'hunters_focus');
+  const dist = chebyshev(target, h);
+  const ranked = w.data.vocations[voc].spells
+    .map((id) => w.data.spells[id])
+    .filter((sp): sp is NonNullable<typeof sp> => !!sp && sp.effect === 'damage')
+    // magia em volta dele (sem alcance de mira) só serve com o alvo perto
+    .filter((sp) => (sp.range ?? 0) > 0 || dist <= Math.max(1, sp.radius ?? 1))
+    .map((sp) => ({ id: sp.id, avg: spellAverage(w, h, sp.id) }))
+    .sort((a, c) => c.avg - a.avg);
+  for (const s of ranked) if (tryCast(w, h, s.id)) return;
+}
+
 function fightSpells(w: World, h: HeroEntity, target: MonsterEntity, adjacent: number): void {
   const voc = h.character.vocation;
+  if (extremeMode(w, h)) return extremeSpells(w, h, target);
   const manaPct = h.character.mana / Math.max(1, h.stats.maxMana);
   // com mana para seguir lutando o limite é a exaustão (uma magia de ataque a cada 2 s): vale a que mais tira por uso;
   // com a mana curta, a que mais tira por ponto de mana
@@ -3338,6 +3472,7 @@ function recover(w: World, h: HeroEntity): void {
 function shookThemOff(w: World, h: HeroEntity): boolean {
   const b = h.brain;
   const why = b.retreatWhy ?? '';
+  if (b.dryRun) return false; // sem poção: vai até a vila de qualquer jeito
   if (why.startsWith('guerra') || why.startsWith('jogador') || w.now - b.stepStartedAt < 2500) return false;
   const chased = [...w.monsters.values()].some(
     (m) => m.alive && m.targetId === h.id && chebyshev(m, h) <= Math.max(9, m.def.attack.range + 2),
@@ -3538,8 +3673,13 @@ export function heroOnEvent(
   if (type === 'damage' && payload.sourceId && actorById(w, payload.sourceId)) {
     // apanhou de um jogador: a relação piora (e ele reage em thinkPvp) e ele passa a desconfiar dele
     changeAffinity(h, payload.sourceId, -0.08);
-    if (!isSparring(w, h.id, payload.sourceId) && !sameParty(w, h.id, payload.sourceId))
+    if (!isSparring(w, h.id, payload.sourceId) && !sameParty(w, h.id, payload.sourceId)) {
       markDanger(w, h, payload.sourceId, 15 * 60000);
+      // tentou matá-lo (atacou primeiro, fora da guerra): vira a rixa da vez — a vingança é uma só
+      const struckFirst = !attackedRecently(w, h.id, payload.sourceId, PK_ARM_MS);
+      if (struckFirst && !atWar(w) && (!b.grudge || b.grudge.until < w.now))
+        b.grudge = { id: payload.sourceId, until: w.now + 30 * 60000 };
+    }
   }
   if (type === 'levelUp') {
     b.mood = Math.min(1, b.mood + 0.5);
@@ -3580,7 +3720,7 @@ function loyalToHuman(w: World, h: HeroEntity): boolean {
 /** Rede de segurança: se algo o mandou recuar ou à vila longe de você, volta a seguir. */
 function stayWithHuman(w: World, h: HeroEntity): void {
   const b = h.brain;
-  if (h.dead || !loyalToHuman(w, h)) return;
+  if (h.dead || !loyalToHuman(w, h) || b.dryRun) return;
   const back = followingHuman(w, h) ? 'follow' : 'decide';
   if (b.mode === 'retreat') setMode(w, h, back);
   else if (b.mode === 'town' && !b.townOrdered && !inTown(w, w.human)) setMode(w, h, back);
@@ -3742,6 +3882,7 @@ export function heroFollowTick(w: World, h: HeroEntity): void {
   if (h.brain.mode === 'hunt' && !h.dead) return kiteStep(w, h);
   if (h.brain.mode !== 'follow' || h.dead || isMoving(h, w.now) || h.path?.length) return;
   if (currentTarget(w) || currentActorTarget(w)) return;
+  if (isStationary(w, h)) return; // segurar posição / lurando sem ser quem puxa: não anda atrás do líder
   // perto do líder: abre 1 tile de folga do líder e dos colegas e sai da frente dele (ninguém trava ninguém)
   if (trailStep(w, h, followGap(h)) !== 'moved') spreadStep(w, h);
 }
@@ -3893,9 +4034,20 @@ function follow(w: World, h: HeroEntity): void {
   if (around.length && fightMargin(w, h, around.slice(0, 6)) < 2.6) b.heavyUntil = w.now + 10 * 60000;
   // com o jogador de líder o herói só se afasta (vai à vila) quando as poções de cura estão no fim; com líder herói,
   // quando o estoque já não cobre a caça pesada
-  // com você de líder ele NÃO vai sozinho à vila: só avisa quando as poções estão no fim (quem decide é você)
+  // com você de líder, a ordem aos heróis decide: "suicida" fica no grupo e só avisa; "recarregar" vai à vila (vende,
+  // repõe vida e mana) quando o estoque acaba e volta para o grupo
+  const supply = partyOf(w, h.id)?.supply ?? 'restock';
   if (!heroLed) {
     const pots = potionsOf(w, h);
+    if (supply === 'restock' && needsRestock(w, h) && !engagedByMonsters(w, h) && !isPzLocked(w, h.id)) {
+      heroSay(w, h, 'restockGo', { potions: pots }, 60000);
+      planTown(w, h, undefined, 'follow', true);
+      if (b.mode === 'town') {
+        b.townOrdered = true; // (vale mesmo com você fora da vila)
+        b.holdAt = null;
+        return;
+      }
+    }
     if (pots <= POTION_WARNING) heroSay(w, h, 'potionsWarning', { potions: pots }, pots === 0 ? 45000 : 90000);
   } else if (
     b.heavyUntil > w.now &&
@@ -3906,17 +4058,29 @@ function follow(w: World, h: HeroEntity): void {
     return planTown(w, h, undefined, 'follow');
   giftPotion(w, h);
   heroSay(w, h, 'followLeader', { player: leader.character.name }, 8 * 60000);
-  // Isca: um monstro perseguindo um colega? o herói chama a atenção dele para si.
+  const party = partyOf(w, h.id)!;
+  // parado no lugar: formação "segurar posição", ou lurando sem ser quem puxa
+  const stationary = isStationary(w, h);
+  if (!stationary) b.holdAt = null;
+  // Isca: um monstro perseguindo um colega? o Knight chama a atenção dele para si (só onde a dinâmica deixa ele
+  // escolher o alvo: "mais próximo" e lurar; no "alvo do líder" ele não sai do alvo do líder)
   if (h.character.vocation === 'knight') {
     // tanque: com criatura em cima dele, mantém o Brado de Ferro (menos dano e reflexo) ativo
     if (!heroLed && engagedByMonsters(w, h) && !h.buffs.some((x) => x.kind === 'defense')) tryCast(w, h, 'iron_roar');
-    if (baitMonsters(w, h, !heroLed)) return;
+    const mayBait = party.targeting === 'nearest' || (party.targeting === 'lure' && !stationary);
+    if (mayBait && !stationary && baitMonsters(w, h, !heroLed)) return;
   }
   keepHaste(w, h); // seguindo: Corrida sempre ativa (depois de proteger o grupo)
   // PK segue o líder: ataca o personagem que o líder ataca (se o PK do mundo permitir) e solta a vítima quando ele para
   // (na guerra também o inimigo que está batendo num colega: todo mundo nele)
   const leaderFoe = actorById(w, leader.targetId) ?? (atWar(w) ? groupAggressor(w, h) : null);
-  if (leaderFoe && !leaderFoe.dead && !sameParty(w, h.id, leaderFoe.id) && !canAttackActor(w, h, leaderFoe)) {
+  if (
+    leaderFoe &&
+    !leaderFoe.dead &&
+    !sameParty(w, h.id, leaderFoe.id) &&
+    !canAttackActor(w, h, leaderFoe) &&
+    (!pacifist(w, h) || attackedRecently(w, leaderFoe.id, h.id, 30000))
+  ) {
     if (h.targetId !== leaderFoe.id) setTarget(w, leaderFoe.id);
     if (h.targetId === leaderFoe.id) pvpSpells(w, h, leaderFoe);
     return;
@@ -3925,8 +4089,12 @@ function follow(w: World, h: HeroEntity): void {
   // não sai do grupo para caçar longe: larga o alvo que está longe do time
   keepWithGroup(w, h);
   const members = partyMembers(w, h);
-  const party = partyOf(w, h.id)!;
   const leaderTarget = leader.targetId ? w.monsters.get(leader.targetId) : undefined;
+  // parado (segurar posição / lurando sem ser o lurador): só bate no que está ao alcance, sem sair do lugar
+  if (stationary) return holdStill(w, h, leader, party, members);
+  // dinâmica "alvo do líder": larga qualquer outro alvo (com "autodefesa", fica com quem está batendo nele)
+  const cur = currentTarget(w);
+  if (cur && !allowedTarget(w, h, party, leader, cur)) setTarget(w, null);
   // Luta: o herói só sai do lado do líder se a ameaça estiver perto do grupo.
   // Se já tem alvo, ele luta; se não, escolhe a ameaça real (alvo do líder ou quem ataca o time).
   if (currentTarget(w)) {
@@ -3962,12 +4130,15 @@ function follow(w: World, h: HeroEntity): void {
     party.targeting === 'nearest'
       ? onGroup.sort((a, c) => chebyshev(a, h) - chebyshev(c, h))[0]
       : focusPick(h, mates, onGroup);
+  const leaderAlive = leaderTarget?.alive ? leaderTarget : undefined;
   const threat =
     party.targeting === 'leader'
-      ? ((leaderTarget?.alive ? leaderTarget : undefined) ?? attackingGroup)
-      : party.targeting === 'lure'
-        ? attackingGroup // lurar: só ataca o que o tanque trouxe até o grupo, não vai buscar criatura parada
-        : (attackingGroup ?? nearestTo(h));
+      ? leaderAlive // só o alvo do líder: ignora todo o resto
+      : party.targeting === 'leaderDefend'
+        ? (leaderAlive ?? attackersOf(w, h)[0]) // e quem estiver batendo nele
+        : party.targeting === 'lure'
+          ? attackingGroup // lurar: só ataca o que o tanque trouxe até o grupo, não vai buscar criatura parada
+          : (attackingGroup ?? nearestTo(h));
   if (
     threat &&
     !isPz(w.map, h.x, h.y) &&
@@ -3978,27 +4149,120 @@ function follow(w: World, h: HeroEntity): void {
   }
   // modo lurar: o tanque (Knight, ou Paladin sem Knight) puxa as criaturas da tela até o grupo
   if (party.targeting === 'lure' && lureTankId(w, party) === h.id && lureTick(w, h, party)) return;
-  // grupo parado e nada atacando: o Knight "lura" — puxa a criatura mais próxima para o grupo, levando a pancada
-  if (party.targeting !== 'lure' && lureMonsters(w, h, leader)) return;
+  // grupo parado e nada atacando: no "mais próximo" o Knight puxa a criatura mais perto para o grupo
+  if (party.targeting === 'nearest' && lureMonsters(w, h, leader)) return;
   // loot na tela toda (sem se afastar demais do líder), a menos que alguém esteja batendo nele
   const bag = [...w.lootBags.values()].find(
     (l) => chebyshev(l, h) <= LOOT_SCAN && chebyshev(l, leader) <= LOOT_SCAN + 2 && heroMayLoot(w, h, l),
   );
   if (bag && freeSlots(h.character.inventory) > 0 && !engagedByMonsters(w, h)) return hunt(w, h, true, true);
-  // formação: em fila pisa nos passos do líder; "seguir" fica a até 2 tiles. A rota mira sempre onde o líder
-  // está agora (refeita quando ele se afasta do destino), então o herói anda junto sem parar e recomeçar.
-  const spot = formationSpot(w, h.id);
+  // formação "seguir": fica a 2 tiles do líder. A rota mira sempre onde o líder está agora (refeita quando ele se
+  // afasta do destino), então o herói anda junto sem parar e recomeçar.
   const far = chebyshev(leader, h) > 15;
-  // seguir pela trilha do líder: passo contínuo, sem refazer rota (formação em fila usa o ponto dela)
-  if (!(spot && party.formation === 'line' && !far) && !isMoving(h, w.now) && !h.path?.length) {
+  // seguir pela trilha do líder: passo contínuo, sem refazer rota
+  if (!isMoving(h, w.now) && !h.path?.length) {
     const r = trailStep(w, h, followGap(h));
     if (r !== 'none') return;
   }
-  const goal =
-    spot && party.formation === 'line' && !far
-      ? { x: spot.x, y: spot.y, near: 0 }
-      : { x: leader.x, y: leader.y, near: followGap(h) };
-  walkToLeader(w, h, leader, goal, far);
+  walkToLeader(w, h, leader, { x: leader.x, y: leader.y, near: followGap(h) }, far);
+}
+
+/** Segue o seu grupo com a dinâmica "só o alvo do líder": ignora tudo que não for o alvo do líder. */
+function leaderOnly(w: World, h: HeroEntity): boolean {
+  const p = partyOf(w, h.id);
+  return !!p && p.targeting === 'leader' && p.leaderId !== h.id && followingHuman(w, h);
+}
+
+/** Fica parado no lugar: formação "segurar posição", ou o grupo lurando e não é ele quem puxa. */
+function isStationary(w: World, h: HeroEntity): boolean {
+  const party = partyOf(w, h.id);
+  if (!party || party.leaderId === h.id) return false;
+  return party.formation === 'hold' || (party.targeting === 'lure' && lureTankId(w, party) !== h.id);
+}
+
+/** Criaturas batendo (ou correndo para bater) nele, da mais perto à mais longe. */
+function attackersOf(w: World, h: HeroEntity): MonsterEntity[] {
+  return [...w.monsters.values()]
+    .filter((m) => m.alive && m.targetId === h.id && !isPz(w.map, m.x, m.y) && chebyshev(m, h) <= 8)
+    .sort((a, c) => chebyshev(a, h) - chebyshev(c, h));
+}
+
+/** A dinâmica de caça deixa ele atacar esta criatura? */
+function allowedTarget(
+  _w: World,
+  h: HeroEntity,
+  party: NonNullable<ReturnType<typeof partyOf>>,
+  leader: PlayerEntity,
+  m: MonsterEntity,
+): boolean {
+  if (party.targeting === 'leader') return leader.targetId === m.id;
+  if (party.targeting === 'leaderDefend') return leader.targetId === m.id || m.targetId === h.id;
+  return true;
+}
+
+/** Poções no fim: hora de ir à vila (ordem "recarregar"). */
+function needsRestock(w: World, h: HeroEntity): boolean {
+  if (!canResupply(w, h)) return false; // sem dinheiro: não adianta ir
+  const heal = potionHeal(w, h) < healGoal(h, w.now) * 0.2 || potionsOf(w, h) <= LOW_POTIONS;
+  const goal = manaGoal(w, h);
+  const mana = goal > 0 && manaStock(w, h) < goal * 0.15;
+  return heal || mana;
+}
+
+/** Distância do ponto parado em que ele ainda alcança o líder (lurando, se o líder for muito longe, ele vai junto). */
+const HOLD_LEADER_LEASH = 10;
+
+/**
+ * Parado no lugar (formação "segurar posição" ou lurando sem ser o lurador): bate só no que está ao alcance da arma,
+ * conforme a dinâmica (só o alvo do líder; com autodefesa; o mais próximo; no lurar, o que chegou até o grupo), e
+ * volta ao ponto quando ninguém está em cima dele. Lurando, se o líder se afasta demais, vai para perto dele e para lá.
+ */
+function holdStill(
+  w: World,
+  h: HeroEntity,
+  leader: PlayerEntity,
+  party: NonNullable<ReturnType<typeof partyOf>>,
+  members: readonly string[],
+): void {
+  const b = h.brain;
+  if (!b.holdAt) {
+    b.holdAt = { x: h.x, y: h.y };
+    h.path = null; // larga o caminho de seguir: fica onde está
+    h.pathGoal = null;
+    b.walkReq = null;
+  }
+  if (party.formation !== 'hold' && chebyshev(b.holdAt, leader) > HOLD_LEADER_LEASH && !engagedByMonsters(w, h)) {
+    // lurando e o líder foi para outro canto: acompanha e fica parado ao lado dele
+    if (chebyshev(leader, h) <= 2) b.holdAt = { x: h.x, y: h.y };
+    else return walkToLeader(w, h, leader, { x: leader.x, y: leader.y, near: 2 }, chebyshev(leader, h) > 15);
+  }
+  const range = Math.max(1, h.stats.weapon.range);
+  const reach = (m: MonsterEntity) =>
+    m.alive && !isPz(w.map, m.x, m.y) && chebyshev(m, h) <= range && (range <= 1 || hasLineOfSight(w, h, m));
+  const cur = currentTarget(w);
+  if (cur && (!reach(cur) || !allowedTarget(w, h, party, leader, cur))) setTarget(w, null);
+  if (!currentTarget(w)) {
+    const leaderTarget = leader.targetId ? w.monsters.get(leader.targetId) : undefined;
+    const inReach = [...w.monsters.values()].filter(reach);
+    const pick =
+      party.targeting === 'leader'
+        ? inReach.find((m) => m === leaderTarget)
+        : party.targeting === 'leaderDefend'
+          ? (inReach.find((m) => m === leaderTarget) ?? inReach.find((m) => m.targetId === h.id))
+          : party.targeting === 'lure'
+            ? inReach
+                .filter((m) => !!m.targetId && members.includes(m.targetId))
+                .sort((a, c) => a.hp - c.hp)[0]
+            : inReach.sort((a, c) => chebyshev(a, h) - chebyshev(c, h))[0];
+    if (pick) setTarget(w, pick.id);
+  }
+  const t = currentTarget(w);
+  if (t) {
+    const adjacent = [...w.monsters.values()].filter((m) => m.alive && chebyshev(m, h) <= 1).length;
+    fightSpells(w, h, t, adjacent);
+  }
+  if (!engagedByMonsters(w, h) && chebyshev(b.holdAt, h) > 0 && !isMoving(h, w.now) && !h.path?.length)
+    goTo(w, h, b.holdAt.x, b.holdAt.y, 20000);
 }
 
 /** Distância máxima do líder durante uma luta antes de o herói largar o alvo e voltar (o time não se separa). */
@@ -4145,9 +4409,26 @@ function thinkPvp(w: World, h: HeroEntity): boolean {
   return false;
 }
 
+/** Fim da vingança (uma vez só, vencendo ou não): esquece a rixa e a conta com ele; da próxima vez, recomeça. */
+function endRevenge(w: World, h: HeroEntity, foe: PlayerEntity, won: boolean): void {
+  h.brain.grudge = null;
+  forgetKiller(w, h.id, foe.id);
+  if (won) heroSay(w, h, 'revengeDone', { player: foe.character.name }, 0);
+}
+
+/**
+ * Com 4 mortes injustas (a caveira vermelha + 1) ele para de ser agressivo: só ataca quem o atacou (legítima defesa).
+ */
+function pacifist(w: World, h: HeroEntity): boolean {
+  return unjustKills(w, h) >= UNJUST_KILLS_FOR_RED + 1;
+}
+
 function startPk(w: World, h: HeroEntity, targetId: string, why: 'greed' | 'revenge' | 'war'): boolean {
   const victim = actorById(w, targetId);
   if (!victim) return false;
+  // quem já passou da caveira vermelha só revida
+  if (pacifist(w, h) && !attackedRecently(w, targetId, h.id, 30000)) return false;
+  h.brain.pkWhy = why;
   setMode(w, h, 'pk');
   // larga a rota de antes (ida à caça, à vila...): senão ele segue andando para lá no meio da briga
   h.path = null;
@@ -4181,10 +4462,7 @@ function pk(w: World, h: HeroEntity): void {
   if (victim.dead) {
     heroSay(w, h, atWar(w) ? 'warWin' : 'pkWin', { player: victim.character.name }, 0);
     h.brain.mood = Math.min(1, h.brain.mood + 0.3);
-    if (b.grudge?.id === victim.id) {
-      b.grudge = null;
-      settleKill(w, h.id, victim.id); // vingança cumprida
-    }
+    if (b.grudge?.id === victim.id) endRevenge(w, h, victim, true);
     // volta a caçar (e pega o que caiu, se estiver perto)
     return startHunt(w, h, b.quarry ?? chooseQuarry(w, h));
   }
@@ -4613,6 +4891,7 @@ function pickRaidTarget(w: World, h: HeroEntity, maxDist = 120): PlayerEntity | 
 
 function startRaid(w: World, h: HeroEntity, foe: PlayerEntity, helping?: PlayerEntity): void {
   const b = h.brain;
+  if (pacifist(w, h)) return setMode(w, h, 'decide'); // passou da caveira vermelha: não sai caçando gente
   setMode(w, h, 'raid', 4 * 60000);
   b.raidTargetId = foe.id;
   b.raidIntel = null;

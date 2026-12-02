@@ -424,7 +424,11 @@ export type HeroLineKey =
   | 'warWin'
   | 'warBetray'
   | 'warHelp'
-  | 'warCallHelp';
+  | 'warCallHelp'
+  | 'restockGo'
+  | 'deathRestock'
+  | 'trappedRun'
+  | 'revengeDone'
 
 export interface HeroDef {
   id: string;

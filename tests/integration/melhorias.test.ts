@@ -243,7 +243,7 @@ describe('herói em grupo: isca, poção para o colega e loot à distância', ()
       leaderId: w.human.id,
       members: [w.human.id, h.id],
       formation: 'follow',
-      targeting: 'leader',
+      targeting: 'nearest' /* (só no \"mais próximo\" o Knight escolhe o alvo) */,
       friendlyFire: false,
       trail: [],
     };
@@ -397,7 +397,7 @@ describe('Knight em grupo "lura" criaturas', () => {
       leaderId: w.human.id,
       members: [w.human.id, h.id],
       formation: 'follow',
-      targeting: 'leader',
+      targeting: 'nearest' /* (só no \"mais próximo\" o Knight escolhe o alvo) */,
       friendlyFire: false,
       trail: [],
     };

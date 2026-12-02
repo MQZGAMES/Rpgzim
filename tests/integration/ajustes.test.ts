@@ -252,13 +252,13 @@ describe('controles do grupo', () => {
     expect(canAttackActor(w, w.human, h)).toBe('off');
   });
 
-  it('formação: o herói acompanha o jogador líder; em fila pisa nos passos dele', () => {
+  it('formação: o herói acompanha o jogador líder pelos passos dele', () => {
     const { sim, h, w } = withHero();
     party(sim, w.human.id, [w.human.id, h.id]);
     const spot = openField(sim);
     sim.teleportPlayer(spot.x, spot.y);
     putAt(sim, h, spot.x + 1, spot.y);
-    sim.configureParty({ formation: 'line' });
+    sim.configureParty({ formation: 'follow' });
     // o líder anda 8 tiles para o lado
     sim.walkTo(spot.x - 8, spot.y);
     runUntil(sim, () => w.human.x === spot.x - 8, 8000, 50);
@@ -440,8 +440,8 @@ describe('grupo: liderança livre e seguir fluido', () => {
     expect(sim.partyInvite(h.id)).toBe(true);
     sim.partyPassLeader(h.id);
     expect(w.social.party!.leaderId).toBe(h.id);
-    sim.configureParty({ formation: 'line' });
-    expect(w.social.party!.formation).toBe('line');
+    sim.configureParty({ formation: 'hold' });
+    expect(w.social.party!.formation).toBe('hold');
     sim.partyPassLeader(w.human.id);
     expect(w.social.party!.leaderId).toBe(w.human.id);
   });

@@ -608,7 +608,7 @@ export class GameSession {
     this.sim.partyKick(id);
     this.dirty = true;
   }
-  partyOrder(kind: 'attack' | 'hold' | 'town'): void {
+  partyOrder(kind: 'attack' | 'town'): void {
     this.audio.play(this.sim.partyOrder(kind) ? 'ui' : 'error');
     this.dirty = true;
   }

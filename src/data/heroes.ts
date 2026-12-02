@@ -145,6 +145,10 @@ const boladex: HeroDef = {
       'Quem tá livre? {player} tá aqui, bora matar junto!',
       'Reforço! O {player} tá forte, preciso de gente.',
     ],
+    restockGo: ['Acabou a poção ({potions}). Vou à vila repor e já volto!', 'Sem poção aqui. Passo na vila e volto pro grupo.'],
+    deathRestock: ['Morri... antes de voltar, vou comprar poção de vida e de mana.', 'Sem poção não volto. Loja primeiro!'],
+    trappedRun: ['Cercado e sem poção! Correndo pra vila!', 'Tô sem poção, não dá pra lutar. Fui!'],
+    revengeDone: ['Conta acertada, {player}. Página virada.', 'Estamos quites, {player}.'],
   },
 };
 
