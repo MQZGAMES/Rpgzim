@@ -29,6 +29,8 @@ export interface DerivedStats {
   damageReduction: number;
   physicalReduction: number;
   distanceDamageBonus: number;
+  /** Bônus no dano do ataque básico com arma (corpo a corpo e distância), ex.: Foco do Caçador (+100%). */
+  basicDamageBonus: number;
 }
 
 const UNARMED: ResolvedWeapon = { itemId: null, kind: 'melee', skill: 'club', attack: 7, range: 1, element: 'physical' };
@@ -96,6 +98,7 @@ export function computeStats(data: GameData, c: CharacterState, buffs: readonly 
     damageReduction: Math.min(0.6, sumBuff(buffs, 'defense')),
     physicalReduction: voc.physicalReduction,
     distanceDamageBonus: sumBuff(buffs, 'distanceDamage'),
+    basicDamageBonus: sumBuff(buffs, 'basicDamage'),
   };
 }
 

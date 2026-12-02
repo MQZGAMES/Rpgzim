@@ -57,6 +57,7 @@ const BUFF_INFO: Record<string, { icon: string; label: string; tone: string }> =
   attackSpeed: { icon: 'spell_hunters_focus', label: 'Ataque mais rápido', tone: 'border-[#5cbba8]' },
   regen: { icon: 'spell_sap_blessing', label: 'Regeneração', tone: 'border-[#4fd08a]' },
   distanceDamage: { icon: 'spell_hunters_focus', label: 'Dano à distância', tone: 'border-[#eec84a]' },
+  basicDamage: { icon: 'spell_hunters_focus', label: 'Foco do Caçador: dano básico +100%', tone: 'border-[#eec84a]' },
 };
 
 /** Efeitos ativos no personagem (ex.: Escudo de Mana por 5 min), com o tempo que falta. */

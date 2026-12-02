@@ -110,7 +110,7 @@ export interface ItemDef {
 // ------------------------------------------------------------------ magias
 export type SpellTargetType = 'target' | 'self' | 'areaSelf' | 'areaTarget';
 export type SpellEffectType = 'damage' | 'heal' | 'buff' | 'conjure';
-export type BuffKind = 'defense' | 'attackSpeed' | 'haste' | 'regen' | 'distanceDamage' | 'manaShield';
+export type BuffKind = 'defense' | 'attackSpeed' | 'haste' | 'regen' | 'distanceDamage' | 'basicDamage' | 'manaShield';
 
 export interface SpellFormula {
   /** Fonte de poder: magia (nível + magic level), corpo a corpo ou distância (nível + skill + arma). */

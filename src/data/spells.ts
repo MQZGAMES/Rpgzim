@@ -263,7 +263,7 @@ const list: SpellDef[] = [
     name: 'Foco do Caçador',
     words: 'venator oculus',
     icon: 'spell_hunters_focus',
-    description: 'Ataques 35% mais rápidos por 4 segundos.',
+    description: 'O ataque básico (arco, lança ou arma de mão) causa o dobro de dano (+100%) por 2 minutos.',
     vocations: ['paladin'],
     minLevel: 4,
     minMagicLevel: 1,
@@ -273,7 +273,7 @@ const list: SpellDef[] = [
     target: 'self',
     effect: 'buff',
     element: 'holy',
-    buff: { kind: 'attackSpeed', value: 0.35, durationMs: 4000 },
+    buff: { kind: 'basicDamage', value: 1, durationMs: 120000 },
     vfx: { impact: 'fx_buff_focus', sfx: 'buff', color: '#5cbba8' },
   },
   {

@@ -415,7 +415,7 @@ retirar) — e pensado primeiro para o celular.
 
 ## Rodada de ajustes (exaustões, saco de morte, PZ)
 - **Cura Intensa** (antiga Bênção da Seiva, Druid): só cura, sem regeneração contínua; alcança o grupo a até **12 tiles** (3× o anterior), custa **80 de mana** e tem exaustão de **2 s**.
-- **Exaustões fechadas**: toda magia, cura e poção usa 2, 4, 6 ou 8 s conforme a força. Rajada Glacial 4 s; criar poção 2 s; poções: básica 2 s, forte 4 s, suprema 6 s, espiritual e divina 8 s. Magias de buff longo (Foco do Caçador, Brado de Ferro) ficaram com 4 s de duração para não ficarem sempre ativas.
+- **Exaustões fechadas**: toda magia, cura e poção usa 2, 4, 6 ou 8 s conforme a força. Rajada Glacial 4 s; criar poção 2 s; poções: básica 2 s, forte 4 s, suprema 6 s, espiritual e divina 8 s. O Brado de Ferro ficou com 4 s de duração para não ficar sempre ativo. (O Foco do Caçador mudou em dez/2026: +100% de dano no ataque básico por 2 min.)
 - ~~Saco de morte reservado~~ (substituído: agora não há trava; o herói continua sem saquear o jogador e os colegas de grupo).
 - **PZ**: a vida volta em dobro, mas a **mana não se recupera** (poção ou fora da PZ — lá ela volta em dobro para compensar) e a bênção do sacerdote só cura vida.
 - **Corrida**: o efeito visual ficou só na região dos pés.
