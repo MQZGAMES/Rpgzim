@@ -57,7 +57,8 @@ export function heroDpsVs(w: World, h: PlayerEntity, m: MonsterEntity, live = fa
     avg = ((weapon.damage?.[0] ?? 4) + (weapon.damage?.[1] ?? 8)) / 2 + h.stats.magicLevel * 0.5;
   else {
     const mod =
-      weapon.kind === 'distance' ? voc.damage.distance * (1 + h.stats.distanceDamageBonus) : voc.damage.melee;
+      (weapon.kind === 'distance' ? voc.damage.distance * (1 + h.stats.distanceDamageBonus) : voc.damage.melee) *
+      (1 + h.stats.basicDamageBonus);
     const max = maxWeaponDamage({
       level: h.character.level,
       skill: weaponSkillLevel(h.stats),

@@ -64,7 +64,7 @@ export function CharacterPanel({ onClose }: { onClose: () => void }) {
           {buffs.length > 0 && (
             <>
               <h3 className="mb-1 mt-3 text-[13px] text-gold">Efeitos ativos</h3>
-              {buffs.map((b) => row(b.kind === 'defense' ? 'Brado de Ferro' : b.kind === 'attackSpeed' ? 'Foco do Caçador' : b.kind === 'regen' ? 'Regeneração' : b.kind, `${Math.ceil(b.remainingMs / 1000)}s`))}
+              {buffs.map((b) => row(b.kind === 'defense' ? 'Brado de Ferro' : b.kind === 'basicDamage' ? 'Foco do Caçador' : b.kind === 'attackSpeed' ? 'Ataque rápido' : b.kind === 'regen' ? 'Regeneração' : b.kind, `${Math.ceil(b.remainingMs / 1000)}s`))}
             </>
           )}
         </div>

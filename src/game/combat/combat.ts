@@ -275,7 +275,9 @@ function performBasicAttack(w: World, target: MonsterEntity | PlayerEntity): voi
     const mod =
       (weapon.kind === 'distance'
         ? voc.damage.distance * (1 + p.stats.distanceDamageBonus)
-        : voc.damage.melee) * (pointBlank ? cfg.pointBlankDamageMultiplier : 1);
+        : voc.damage.melee) *
+      (pointBlank ? cfg.pointBlankDamageMultiplier : 1) *
+      (1 + p.stats.basicDamageBonus);
     const skill = weaponSkillLevel(p.stats);
     if (
       weapon.kind === 'distance' &&
@@ -511,7 +513,9 @@ function rollBasicDamage(w: World, a: PlayerEntity): number {
   const voc = w.data.vocations[a.character.vocation];
   if (weapon.training && weapon.damage) return rollRange(weapon.damage as [number, number], w.rng);
   if (weapon.kind === 'wand') return rollWandDamage(weapon.damage ?? [4, 8], a.stats.magicLevel, voc.damage.magic, w.rng);
-  const mod = weapon.kind === 'distance' ? voc.damage.distance * (1 + a.stats.distanceDamageBonus) : voc.damage.melee;
+  const mod =
+    (weapon.kind === 'distance' ? voc.damage.distance * (1 + a.stats.distanceDamageBonus) : voc.damage.melee) *
+    (1 + a.stats.basicDamageBonus);
   return rollWeaponDamage(
     { level: a.character.level, skill: weaponSkillLevel(a.stats), weaponAttack: weapon.attack, vocationModifier: mod },
     w.rng,

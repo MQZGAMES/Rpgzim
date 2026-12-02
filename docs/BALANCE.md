@@ -575,3 +575,11 @@ Knight).
   muda de semente para semente (−27% a +26%): é sorteio, não efeito claro. A morte (Maguim/23, nível 6) foi um puxão de
   5 lobos e 3 ursos sem mana, não as regras novas de fuga. As regras de grupo, PK e caveira vermelha não aparecem nesta
   medição (herói sozinho, sem PK).
+
+## Foco do Caçador: +100% de dano básico por 2 min (dez/2026)
+- Antes: ataques 35% mais rápidos por 4 s. Agora: o ataque básico (arco, lança ou arma de mão) causa o dobro de dano
+  (efeito `basicDamage`, +100%) por 2 min. Custo (40 de mana), recarga (8 s) e nível mínimo (4) não mudaram. A IA só
+  relança com menos de 10 s de efeito restante.
+- Medição (`hero-life`, Distanciado, 90 min do nível 1, sementes 11/23; XP · abates · poções · mortes): antes
+  6.852 · 884 · 206 · 0 / 5.866 · 890 · 191 · 0; depois 9.180 · 987 · 239 · 0 / 9.115 · 981 · 291 · 0 (+34% / +55% de XP).
+  Com o dano maior ele passa a caçar presas mais fortes, que rendem mais XP por abate e gastam mais poção.

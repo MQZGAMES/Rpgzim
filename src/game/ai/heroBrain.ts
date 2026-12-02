@@ -2228,7 +2228,7 @@ function extremeSpells(w: World, h: HeroEntity, target: MonsterEntity): void {
   const reserve = voc === 'druid' && alliesNear(w, h) > 0 ? 0.25 : 0;
   if (manaPct <= reserve) return;
   if (voc === 'knight') tryCast(w, h, 'berserk');
-  if (voc === 'paladin' && chebyshev(target, h) <= 6) tryCast(w, h, 'hunters_focus');
+  if (voc === 'paladin' && chebyshev(target, h) <= 6) keepFocus(w, h);
   const dist = chebyshev(target, h);
   const ranked = w.data.vocations[voc].spells
     .map((id) => w.data.spells[id])
@@ -2351,7 +2351,7 @@ function fightSpells(w: World, h: HeroEntity, target: MonsterEntity, adjacent: n
     case 'paladin': {
       // lurando sozinho: a Chuva de Flechas no bolo vem primeiro (é para isso que ele junta as criaturas)
       if (soloKiter(w, h) && areaAt('arrow_rain', 'holy_arrow', 0.2)) return;
-      if (dist <= 6 && manaPct > 0.4) tryCast(w, h, 'hunters_focus');
+      if (dist <= 6 && manaPct > 0.4) keepFocus(w, h);
       // perto demais (corpo a corpo) ou fugindo: a flecha que deixa lento — dá tempo de recuar ou de alcançar
       if (
         ((dist <= 3 && target.def.attack.range <= 2) || (fleeing && !slowed)) &&
@@ -3869,6 +3869,12 @@ function conjurePotions(w: World, h: HeroEntity): void {
   for (const sp of options) if (tryCast(w, h, sp.id)) return;
 }
 
+/** Foco do Caçador (+100% de dano básico por 2 min): relança só quando o efeito está acabando (sem gastar mana à toa). */
+function keepFocus(w: World, h: HeroEntity): boolean {
+  const buff = h.buffs.find((b) => b.kind === 'basicDamage');
+  if (buff && buff.expiresAt - w.now > 10000) return false;
+  return tryCast(w, h, 'hunters_focus');
+}
 /** Mantém a Corrida ativa (renova antes de acabar) enquanto segue ou persegue: usa sempre que possível. */
 function keepHaste(w: World, h: HeroEntity): void {
   const buff = h.buffs.find((b) => b.kind === 'haste');
@@ -4558,7 +4564,7 @@ function pvpSpells(w: World, h: HeroEntity, victim: PlayerEntity): void {
   if (manaPct <= reserve) return;
   // 2) reforço de ataque
   if (voc === 'knight' && d <= 1 && manaPct > 0.3) tryCast(w, h, 'berserk');
-  if (voc === 'paladin' && d <= 6 && manaPct > 0.3) tryCast(w, h, 'hunters_focus');
+  if (voc === 'paladin' && d <= 6 && manaPct > 0.3) keepFocus(w, h);
   // 3) quem foge (ou vai fugir, com pouca vida) leva primeiro a magia que deixa lento
   const victimHp = victim.character.health / Math.max(1, victim.stats.maxHealth);
   if ((isFleeing(w, h, victim) || victimHp < 0.35) && w.now >= victim.slowUntil)

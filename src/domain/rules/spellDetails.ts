@@ -1,4 +1,4 @@
-﻿import type { SpellDef } from '../entities/definitions';
+import type { SpellDef } from '../entities/definitions';
 import { WAND_SPELL_SCALE } from './damage';
 
 const n = (value: number) => Number(value.toFixed(3)).toLocaleString('pt-BR');
@@ -42,6 +42,8 @@ export function spellDetails(s: SpellDef): string[] {
               ? `${n(b.value * 100)}% de redução no intervalo dos ataques básicos`
               : b.kind === 'distanceDamage'
                 ? `${n(b.value * 100)}% de bônus nos ataques básicos à distância`
+                : b.kind === 'basicDamage'
+                  ? `${n(b.value * 100)}% a mais de dano no ataque básico`
                 : `${n(b.value)} de vida por ciclo de regeneração`;
     lines.push(`Efeito: ${effect}. Duração: ${n(b.durationMs / 1000)}s. Não acumula com o mesmo efeito.`);
   }
