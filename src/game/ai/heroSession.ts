@@ -111,6 +111,12 @@ export function settleKill(world: object, victimId: string, killerId: string): v
   else k.count -= 1;
 }
 
+/** Vingança feita (uma vez só): a conta com esse matador é apagada por inteiro e ele recomeça. */
+export function forgetKiller(world: object, victimId: string, killerId: string): void {
+  const mine = store(world).get(victimId);
+  if (mine) delete mine[killerId];
+}
+
 /** A maior conta em aberto (quem mais o matou, com a mais recente desempatando), ou null. */
 export function worstKiller(world: object, victimId: string): { id: string; count: number } | null {
   const mine = store(world).get(victimId);

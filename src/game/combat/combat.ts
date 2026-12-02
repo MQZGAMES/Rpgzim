@@ -27,7 +27,9 @@ import {
   PVP_FAIL_MESSAGE,
   TRAINING_HP_FLOOR,
   actorById,
+  armPk,
   canAttackActor,
+  isPkArmed,
   isSparring,
   sparMode,
   killCredits,
@@ -88,6 +90,12 @@ export function setTarget(w: World, id: string | null): void {
       if (fail) {
         warnThrottled(w, `pvp:${fail}`, PVP_FAIL_MESSAGE[fail], 800);
         return;
+      }
+      // mirar um personagem é decidir atacá-lo: liga o modo PK de quem mira (fora do treino entre membros)
+      if (!isSparring(w, p.id, a.id)) {
+        if (p === w.human && !isPkArmed(w, p.id))
+          message(w, `Modo PK ligado: você vai atacar ${a.character.name}. Desliga sozinho 1 min depois do último ataque.`, 'system');
+        armPk(w, p.id);
       }
     } else if (!m || !m.alive) return;
     if (isPz(w.map, p.x, p.y)) {

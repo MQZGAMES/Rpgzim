@@ -22,7 +22,7 @@ import {
   setTarget,
   targetNearest,
 } from '../combat/combat';
-import { actorById, canAttackActor, partyOf, registerAggression } from '../social/social';
+import { actorById, canAttackActor, partyOf, pkIntends, registerAggression } from '../social/social';
 import { refreshStats, trainPlayerSkill } from '../progression/progression';
 import { addItem, canFit } from '../../domain/rules/inventory';
 
@@ -243,6 +243,8 @@ export function castSpell(w: World, spellId: string): boolean {
         : allActors(w).filter((a) => a.id !== p.id && !a.dead && inArea(a));
     for (const a of hitActors) {
       if (canAttackActor(w, p, a)) continue;
+      // modo PK desligado: a área não acerta quem ele não mirou (a não ser quem o atacou)
+      if (a !== actorTarget && !pkIntends(w, p.id, a.id)) continue;
       registerAggression(w, p.id, a.id);
       const raw = rollRange(range, w.rng);
       const src = actorSource(p);

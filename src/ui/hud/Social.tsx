@@ -116,7 +116,7 @@ export function formatPkTime(ms: number): string {
 /** PK estilo Tibia: caveira (cor e tempo) e PZ lock. Branca/amarela duram o PZ lock: um chip só; a vermelha tem o seu. */
 export function PkBadge() {
   const pk = useSnap((s) => s.pk);
-  if (!pk.skull && pk.pzLockMs <= 0) return null;
+  if (!pk.skull && pk.pzLockMs <= 0 && pk.armedMs <= 0) return null;
   const together = pk.skull && pk.skull !== 'red';
   return (
     <div className="pointer-events-none mt-[2px] flex items-center gap-2" data-testid="pk-badge">
@@ -139,6 +139,15 @@ export function PkBadge() {
         >
           <ItemIcon icon="ui_lock" size={12} />
           PZ {formatPkTime(pk.pzLockMs)}
+        </span>
+      )}
+      {pk.armedMs > 0 && (
+        <span
+          className="text-outline rounded-sm bg-[#3a0a12]/85 px-1 text-[11px] text-hp-light"
+          title="Modo PK ligado: você está atacando personagens. Desliga sozinho 1 min depois do último ataque."
+          data-testid="pk-armed"
+        >
+          PK
         </span>
       )}
       {together && (
@@ -303,53 +312,22 @@ export function PartyPanel() {
             ))}
           </div>
         </Section>
-        {party.members.some((m) => m.persona) && (
-          <Section
-            title="Ordens aos heróis"
-            hint="Atacar: todos focam o alvo que você marcou (30 s). Segurar: ficam onde estão e só batem no que chega perto (toque de novo para soltar). Vila: vendem, repõem, se curam e voltam."
-          >
-            <div className="flex gap-1">
-              <PixelButton
-                className="flex-1 !border-[6px] px-1 text-[12px]"
-                onClick={() => session.partyOrder('attack')}
-                data-testid="party-order-attack"
-              >
-                Atacar meu alvo
-              </PixelButton>
-              <PixelButton
-                variant={party.holding ? 'gold' : undefined}
-                className="flex-1 !border-[6px] px-1 text-[12px]"
-                onClick={() => session.partyOrder('hold')}
-                data-testid="party-order-hold"
-              >
-                {party.holding ? 'Soltar posição' : 'Segurar posição'}
-              </PixelButton>
-              <PixelButton
-                className="flex-1 !border-[6px] px-1 text-[12px]"
-                onClick={() => session.partyOrder('town')}
-                data-testid="party-order-town"
-              >
-                Voltar à vila
-              </PixelButton>
-            </div>
-          </Section>
-        )}
-        <Section title="Formação" hint="Como os membros andam fora de combate.">
+        <Section title="Formação" hint="Como os membros se posicionam.">
           <Segmented
             value={party.formation}
             disabled={false}
             testId="party-formation"
             onChange={(formation) => session.configureParty({ formation })}
             options={[
+              { v: 'follow', label: 'Seguir o líder', hint: 'Todos andam perto do líder' },
               { v: 'free', label: 'Livre', hint: 'Cada um segue o próprio caminho' },
-              { v: 'follow', label: 'Seguir', hint: 'Todos andam perto do líder' },
-              { v: 'line', label: 'Fila', hint: 'Em fila, pisando nos passos do líder' },
+              { v: 'hold', label: 'Segurar posição', hint: 'Todos parados onde estão; só batem no que chega ao alcance' },
             ]}
           />
         </Section>
         <Section
-          title="Alvo"
-          hint="Quem cada membro ataca em combate. Lurar: o Knight (ou, sem Knight, o Paladin) puxa as criaturas da tela para perto do grupo, no espaço para os demais atacarem também."
+          title="Dinâmica de caça"
+          hint={`Quem cada membro ataca. Lurar: o grupo fica parado e ${party.lurer ?? 'o Knight (ou, sem ele, o membro mais forte que não é o líder)'} puxa as criaturas próximas até a vista do grupo.`}
         >
           <Segmented
             value={party.targeting}
@@ -357,16 +335,59 @@ export function PartyPanel() {
             testId="party-targeting"
             onChange={(targeting) => session.configureParty({ targeting })}
             options={[
-              { v: 'leader', label: 'Alvo do líder', hint: 'Todos focam o mesmo inimigo do líder' },
-              { v: 'nearest', label: 'Mais próximo', hint: 'Cada um ataca o inimigo mais perto de si' },
-              {
-                v: 'lure',
-                label: 'Lurar',
-                hint: 'O Knight (ou o Paladin) puxa as criaturas da tela até o grupo, que ataca de longe',
-              },
+              { v: 'leader', label: 'Alvo do líder', hint: 'Atacam só o alvo do líder e ignoram todo o resto' },
+              { v: 'leaderDefend', label: 'Líder + defesa', hint: 'Só o alvo do líder, a não ser que sejam atacados' },
+              { v: 'nearest', label: 'Mais próximo', hint: 'Cada um ataca a criatura mais perto de si' },
+              { v: 'lure', label: 'Lurar', hint: 'O grupo fica parado; o Knight puxa as criaturas até a vista do grupo' },
             ]}
           />
         </Section>
+        {party.members.some((m) => m.persona) && (
+          <>
+            <Section title="Ordem aos heróis" hint="O que os heróis fazem quando as poções acabam.">
+              <Segmented
+                value={party.supply}
+                disabled={false}
+                testId="party-supply"
+                onChange={(supply) => session.configureParty({ supply })}
+                options={[
+                  { v: 'suicide', label: 'Suicida', hint: 'Ficam ao lado do grupo mesmo sem poção; só avisam' },
+                  { v: 'restock', label: 'Recarregar', hint: 'Vão à vila vender o loot, comprar poções e voltam' },
+                ]}
+              />
+            </Section>
+            <Section title="Modo de ataque" hint="Como os heróis usam as magias.">
+              <Segmented
+                value={party.attackMode}
+                disabled={false}
+                testId="party-attack-mode"
+                onChange={(attackMode) => session.configureParty({ attackMode })}
+                options={[
+                  { v: 'economic', label: 'Econômico', hint: 'Pensam antes e usam a magia mais eficiente' },
+                  { v: 'extreme', label: 'Extremo', hint: 'O que mata mais rápido, mesmo gastando muita mana' },
+                ]}
+              />
+            </Section>
+            <Section title="Ações rápidas" hint="Atacar: todos focam o alvo que você marcou (30 s). Vila: vendem, repõem, se curam e voltam.">
+              <div className="flex gap-1">
+                <PixelButton
+                  className="flex-1 !border-[6px] px-1 text-[12px]"
+                  onClick={() => session.partyOrder('attack')}
+                  data-testid="party-order-attack"
+                >
+                  Atacar meu alvo
+                </PixelButton>
+                <PixelButton
+                  className="flex-1 !border-[6px] px-1 text-[12px]"
+                  onClick={() => session.partyOrder('town')}
+                  data-testid="party-order-town"
+                >
+                  Voltar à vila agora
+                </PixelButton>
+              </div>
+            </Section>
+          </>
+        )}
         <Section
           title="Ataque entre membros"
           hint="Treino: cada um usa a arma que tem e todos param de bater com 50% de vida até o outro se curar. Duelo: vale até morrer. Sem caveira e sem perder ouro."

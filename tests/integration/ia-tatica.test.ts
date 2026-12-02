@@ -15,7 +15,8 @@ import { refreshStats } from '../../src/game/progression/progression';
 import { asActor } from '../../src/game/simulation/World';
 import { isPz, isSolid } from '../../src/game/world/GameMap';
 import { buildSnapshot } from '../../src/integration/game-ui-bridge/snapshot';
-import { makeSim } from '../helpers';
+import { advance, makeSim } from '../helpers';
+import { chebyshev } from '../../src/domain/value-objects/position';
 
 function rig(ids: string[] = ['boladex']) {
   const sim = makeSim('knight', { seed: 23 });
@@ -202,7 +203,7 @@ describe('grupo: cura, socorro e ordens', () => {
     expect(knight.brain.summonedUntil).toBeGreaterThan(r.w.now);
   });
 
-  it('ordens: segurar posição (de novo solta), atacar o meu alvo e voltar à vila', () => {
+  it('formação segurar posição deixa os heróis parados; ações rápidas: atacar o meu alvo e voltar à vila', () => {
     const { sim, w, h } = rig(['boladex']);
     sim.partyInvite(h.id);
     asActor(w, h, () => {
@@ -218,11 +219,13 @@ describe('grupo: cura, socorro e ordens', () => {
     asActor(w, h, () => updateHeroBrain(w, h));
     expect(w.social.party?.members).toContain(h.id);
     expect(sim.partyOrder('attack')).toBe(false); // sem alvo marcado
-    expect(sim.partyOrder('hold')).toBe(true);
-    expect(h.brain.order?.kind).toBe('hold');
-    expect(buildSnapshot(sim, 1).party?.holding).toBe(true);
-    expect(sim.partyOrder('hold')).toBe(true);
-    expect(h.brain.order).toBeNull();
+    sim.configureParty({ formation: 'hold' });
+    expect(buildSnapshot(sim, 1).party?.formation).toBe('hold');
+    const before = { x: h.x, y: h.y };
+    sim.walkTo(w.human.x + 6, w.human.y);
+    advance(sim, 3000, 50);
+    expect(chebyshev(h, before)).toBeLessThanOrEqual(1); // o líder andou e ele ficou
+    sim.configureParty({ formation: 'follow' });
     const m = wolf(w);
     sim.teleportPlayer(...(Object.values(freeNear(w, m.x - 2, m.y)) as [number, number]));
     sim.setTarget(m.id);

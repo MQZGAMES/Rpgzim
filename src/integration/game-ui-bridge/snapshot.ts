@@ -36,6 +36,7 @@ import {
   actorById,
   actorName,
   canAttackActor,
+  lureTankId,
   partyOf,
   pkNow,
   pzLockMs,
@@ -200,12 +201,14 @@ export interface UiSnapshot {
   party: {
     leaderId: string;
     youAreLeader: boolean;
-    formation: 'free' | 'follow' | 'line';
-    targeting: 'nearest' | 'leader' | 'lure';
+    formation: 'free' | 'follow' | 'hold';
+    targeting: 'leader' | 'leaderDefend' | 'nearest' | 'lure';
+    supply: 'suicide' | 'restock';
+    attackMode: 'economic' | 'extreme';
+    /** Quem puxa as criaturas no modo lurar (nome), ou null. */
+    lurer: string | null;
     friendlyFire: boolean;
     sparMode: 'training' | 'duel';
-    /** Os heróis do grupo estão segurando a posição (ordem do painel). */
-    holding: boolean;
     /** Grupo da guilda (guerra de guildas): ninguém entra nem sai. */
     locked: boolean;
     members: {
@@ -246,7 +249,8 @@ export interface UiSnapshot {
   goingTo: { name: string; distance: number } | null;
   /** Tempo restante da caveira do jogador (ms), 0 sem caveira. */
   /** PK estilo Tibia: caveira atual (tipo e tempo restante) e PZ lock restante. */
-  pk: { skull: 'white' | 'yellow' | 'red' | null; skullMs: number; pzLockMs: number };
+  /** rmedMs: quanto falta para o seu modo PK desligar sozinho (0 = desligado). */
+  pk: { skull: 'white' | 'yellow' | 'red' | null; skullMs: number; pzLockMs: number; armedMs: number };
   /** Heróis no mundo (para o menu ao tocar neles). */
   /** Heróis numa pausa (saíram e voltam sozinhos daqui a pouco). */
   resting: { id: string; name: string; vocation: string; level: number; backInMin: number }[];
@@ -566,9 +570,14 @@ function partyView(sim: GameSimulation): UiSnapshot['party'] {
     youAreLeader: party.leaderId === p.id,
     formation: party.formation,
     targeting: party.targeting,
+    supply: party.supply ?? 'restock',
+    attackMode: party.attackMode ?? 'economic',
+    lurer: (() => {
+      const id = lureTankId(w, party);
+      return id ? (actorById(w, id)?.character.name ?? null) : null;
+    })(),
     friendlyFire: party.friendlyFire,
     sparMode: party.sparMode === 'duel' ? 'duel' : 'training',
-    holding: party.members.some((id) => w.heroes.get(id)?.brain.order?.kind === 'hold'),
     locked: party.guild !== undefined,
     members: party.members.flatMap((id) => {
       const a = actorById(w, id);
@@ -728,6 +737,7 @@ export function buildSnapshot(sim: GameSimulation, version: number): UiSnapshot 
       skull: skullOf(w, p.id)?.kind ?? null,
       skullMs: Math.max(0, (skullOf(w, p.id)?.until ?? 0) - pkNow(w)),
       pzLockMs: pzLockMs(w, p.id),
+      armedMs: Math.max(0, (w.social.pkArmed?.get(p.id) ?? 0) - pkNow(w)),
     },
     resting: sim.resting.map((r) => ({
       id: r.hero.id,

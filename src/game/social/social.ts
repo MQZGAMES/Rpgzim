@@ -11,17 +11,29 @@ import type { PlayerEntity } from '../entities/types';
 import type { World } from '../simulation/World';
 import { allActors, message } from '../simulation/World';
 
-export type PartyFormation = 'free' | 'follow' | 'line';
-/** Alvo: cada um o mais próximo, o do líder, ou "lurar" (o Knight, ou o Paladin, puxa as criaturas da tela até o grupo). */
-export type PartyTargeting = 'nearest' | 'leader' | 'lure';
+/** Formação: seguir o líder, livre (cada um no seu plano) ou segurar posição (todos parados onde estão). */
+export type PartyFormation = 'free' | 'follow' | 'hold';
+/**
+ * Dinâmica de caça: só o alvo do líder; o alvo do líder e quem o atacar (autodefesa); cada um a criatura mais próxima;
+ * ou lurar (o grupo fica parado e o Knight — ou, sem ele, o membro mais forte que não é o líder — puxa as criaturas).
+ */
+export type PartyTargeting = 'leader' | 'leaderDefend' | 'nearest' | 'lure';
+/** Ordem aos heróis: suicida (fica no grupo mesmo sem poção, só avisa) ou recarregar (vai à vila e volta). */
+export type PartySupply = 'suicide' | 'restock';
+/** Modo de ataque: econômico (a magia mais eficiente por mana) ou extremo (o que mata mais rápido, gastando mana). */
+export type PartyAttackMode = 'economic' | 'extreme';
 
 export interface Party {
   leaderId: string;
   members: string[];
   /** Livre: cada um segue seu plano; seguir: todos andam perto do líder; fila: em fila atrás do líder. */
   formation: PartyFormation;
-  /** Cada um ataca o inimigo mais próximo, todos atacam o alvo do líder ou o tanque puxa as criaturas para o grupo atacar. */
+  /** Dinâmica de caça (ver PartyTargeting). */
   targeting: PartyTargeting;
+  /** Ordem aos heróis: o que fazem quando as poções acabam. */
+  supply?: PartySupply;
+  /** Modo de ataque dos heróis. */
+  attackMode?: PartyAttackMode;
   /** Membros podem se atacar (treino ou duelo), sem caveira nem perda de ouro. */
   friendlyFire: boolean;
   /** Com o ataque entre membros liberado: treino (param com 50% de vida e esperam o outro se curar) ou duelo (até morrer). */
@@ -69,6 +81,12 @@ export interface SocialState {
   revenge: Map<string, number>;
   /** Modo guerra: todos contra todos ou duas guildas (ver atWar, isWarEnemy). */
   war: WarState;
+  /**
+   * Modo PK de cada personagem: até quando ele está "armado" para atacar gente. Todos começam com o modo PK desligado
+   * (nada de acertar alguém sem querer, numa magia de área por exemplo); liga quando ele decide atacar alguém (mira um
+   * personagem) e se renova a cada ataque. Defender-se de quem o atacou vale sempre.
+   */
+  pkArmed?: Map<string, number>;
 }
 
 /**
@@ -342,7 +360,10 @@ function createParty(w: World, leaderId: string, memberId: string): Party {
     leaderId,
     members: [leaderId, memberId],
     formation: 'follow',
-    targeting: 'leader',
+    // padrão: o alvo do líder, mas revida em quem bate nele (o "só o alvo do líder" deixa apanhar parado)
+    targeting: 'leaderDefend',
+    supply: 'restock',
+    attackMode: 'economic',
     friendlyFire: false,
     trail: [],
   };
@@ -355,8 +376,13 @@ function createParty(w: World, leaderId: string, memberId: string): Party {
 
 function applyPartyPrefs(p: Party, prefs: Record<string, string | number | boolean> | undefined): void {
   if (!prefs) return;
-  if (prefs.formation === 'free' || prefs.formation === 'follow' || prefs.formation === 'line') p.formation = prefs.formation;
-  if (prefs.targeting === 'leader' || prefs.targeting === 'nearest' || prefs.targeting === 'lure') p.targeting = prefs.targeting;
+  // (a antiga formação "fila" virou "seguir")
+  if (prefs.formation === 'line') p.formation = 'follow';
+  if (prefs.formation === 'free' || prefs.formation === 'follow' || prefs.formation === 'hold') p.formation = prefs.formation;
+  if (prefs.targeting === 'leader' || prefs.targeting === 'leaderDefend' || prefs.targeting === 'nearest' || prefs.targeting === 'lure')
+    p.targeting = prefs.targeting;
+  if (prefs.supply === 'suicide' || prefs.supply === 'restock') p.supply = prefs.supply;
+  if (prefs.attackMode === 'economic' || prefs.attackMode === 'extreme') p.attackMode = prefs.attackMode;
   if (typeof prefs.friendlyFire === 'boolean') p.friendlyFire = prefs.friendlyFire;
   if (prefs.sparMode === 'training' || prefs.sparMode === 'duel') p.sparMode = prefs.sparMode;
 }
@@ -557,15 +583,20 @@ export function sparMode(w: World, a: string, b: string): 'training' | 'duel' | 
  * Quem faz o papel de tanque no modo "lurar": o Knight do grupo (o de maior nível) e, sem Knight, o Paladin.
  * Pode ser o jogador: então os heróis só ajudam a atacar o que vier.
  */
+/**
+ * Quem lura: o Knight (o de maior nível; o líder só se não houver outro) ou, sem Knight, o membro mais forte que não é
+ * o líder. Nunca o jogador humano (quem lura é a IA).
+ */
 export function lureTankId(w: World, party: Party): string | null {
-  const alive = party.members.map((id) => actorById(w, id)).filter((a): a is PlayerEntity => !!a && !a.dead);
-  for (const voc of ['knight', 'paladin'] as const) {
-    const pick = alive
-      .filter((a) => a.character.vocation === voc)
-      .sort((a, b) => b.character.level - a.character.level)[0];
-    if (pick) return pick.id;
-  }
-  return null;
+  const alive = party.members
+    .map((id) => actorById(w, id))
+    .filter((a): a is PlayerEntity => !!a && !a.dead && a.id !== w.human.id);
+  const strength = (a: PlayerEntity) => a.character.level * 10 + a.stats.maxHealth * 0.05 + a.stats.armor;
+  const knights = alive
+    .filter((a) => a.character.vocation === 'knight')
+    .sort((a, b) => Number(a.id === party.leaderId) - Number(b.id === party.leaderId) || b.character.level - a.character.level);
+  if (knights[0]) return knights[0].id;
+  return alive.filter((a) => a.id !== party.leaderId).sort((a, b) => strength(b) - strength(a))[0]?.id ?? null;
 }
 
 /** Em treino o ataque para quando a vida do alvo chega a 50% (ele se cura e, acima disso, volta a apanhar). */
@@ -574,8 +605,16 @@ export const TRAINING_HP_FLOOR = 0.5;
 export type PartySetting = {
   formation?: PartyFormation;
   targeting?: PartyTargeting;
+  supply?: PartySupply;
+  attackMode?: PartyAttackMode;
   friendlyFire?: boolean;
   sparMode?: 'training' | 'duel';
+};
+export const TARGETING_LABEL: Record<PartyTargeting, string> = {
+  leader: 'só o alvo do líder',
+  leaderDefend: 'alvo do líder e autodefesa',
+  nearest: 'cada um o mais próximo',
+  lure: 'lurar (o grupo parado e o Knight puxa as criaturas)',
 };
 /** Só o líder muda as regras do grupo. */
 export function configureParty(w: World, leaderId: string, patch: PartySetting): PartyFail | null {
@@ -585,10 +624,14 @@ export function configureParty(w: World, leaderId: string, patch: PartySetting):
   Object.assign(p, patch);
   const txt =
     patch.formation !== undefined
-      ? `Formação: ${patch.formation === 'free' ? 'livre' : patch.formation === 'follow' ? 'todos seguem o líder' : 'em fila atrás do líder'}.`
+      ? `Formação: ${patch.formation === 'free' ? 'livre' : patch.formation === 'follow' ? 'todos seguem o líder' : 'segurar posição (todos parados)'}.`
       : patch.targeting !== undefined
-        ? `Alvo do grupo: ${patch.targeting === 'leader' ? 'o mesmo do líder' : patch.targeting === 'lure' ? 'lurar (o tanque puxa as criaturas)' : 'cada um o mais próximo'}.`
-        : patch.friendlyFire === false
+        ? `Dinâmica de caça: ${TARGETING_LABEL[patch.targeting]}.`
+        : patch.supply !== undefined
+          ? `Ordem aos heróis: ${patch.supply === 'suicide' ? 'suicida (ficam no grupo mesmo sem poção)' : 'recarregar quando precisar (vão à vila e voltam)'}.`
+          : patch.attackMode !== undefined
+            ? `Modo de ataque: ${patch.attackMode === 'extreme' ? 'extremo (matar rápido, gastando mana)' : 'econômico (a magia mais eficiente)'}.`
+            : patch.friendlyFire === false
           ? 'Ataque entre membros: bloqueado.'
           : `Ataque entre membros: ${patch.sparMode === 'duel' ? 'duelo (até morrer)' : 'treino (param com 50% de vida)'}.`;
   notify(w, txt);
@@ -606,7 +649,7 @@ export function disbandParty(w: World, leaderId: string): PartyFail | null {
   return null;
 }
 
-/** Registra o rastro do líder (formação em fila). */
+/** Registra o rastro do líder (os seguidores andam pelos passos dele). */
 export function recordLeaderTrail(w: World): void {
   for (const p of allParties(w)) {
     const leader = actorById(w, p.leaderId);
@@ -625,14 +668,10 @@ export function formationSpot(
   memberId: string,
 ): { x: number; y: number; tolerance: number } | null {
   const p = partyOf(w, memberId);
-  if (!p || p.formation === 'free' || p.leaderId === memberId) return null;
+  // livre e segurar posição: ninguém anda atrás do líder
+  if (!p || p.formation !== 'follow' || p.leaderId === memberId) return null;
   const leader = actorById(w, p.leaderId);
   if (!leader || leader.dead) return null;
-  if (p.formation === 'line') {
-    const order = p.members.filter((id) => id !== p.leaderId).indexOf(memberId);
-    const spot = p.trail[Math.min(p.trail.length - 1, (order + 1) * 2)] ?? leader;
-    return { x: spot.x, y: spot.y, tolerance: 0 };
-  }
   return { x: leader.x, y: leader.y, tolerance: 2 }; // perto do líder, com 1 tile vazio entre os dois
 }
 
@@ -749,6 +788,7 @@ export function registerAggression(w: World, attackerId: string, victimId: strin
   const defending = attackedRecently(w, victimId, attackerId, PZ_LOCK_ATTACK_MS); // a vítima atacou o atacante antes
   w.social.aggressions.set(`${attackerId}>${victimId}`, pkNow(w));
   if (isSparring(w, attackerId, victimId)) return; // treino no grupo não dá caveira nem PZ lock
+  armPk(w, attackerId); // atacando: o modo PK segue ligado
   lockPz(w, attackerId, PZ_LOCK_ATTACK_MS);
   if (w.social.enforced) {
     // PvP Enforced: ninguém ganha caveira; o combate só renova o PZ lock
@@ -884,6 +924,27 @@ export function savePk(w: World, a: PlayerEntity): void {
 }
 
 /** `a` atacou `b` nos últimos `ms`? */
+/** O modo PK fica ligado por este tempo depois do último ataque a um personagem. */
+export const PK_ARM_MS = 60000;
+
+/** Liga (ou renova) o modo PK do personagem: ele decidiu atacar alguém. */
+export function armPk(w: World, id: string): void {
+  (w.social.pkArmed ??= new Map()).set(id, pkNow(w) + PK_ARM_MS);
+}
+
+/** O modo PK do personagem está ligado? */
+export function isPkArmed(w: World, id: string): boolean {
+  return (w.social.pkArmed?.get(id) ?? -Infinity) > pkNow(w);
+}
+
+/**
+ * Pode acertar este personagem SEM ter mirado nele (magia de área)? Só com o modo PK ligado, contra quem o atacou
+ * (legítima defesa) ou no treino entre membros do grupo.
+ */
+export function pkIntends(w: World, attacker: string, victim: string): boolean {
+  return isPkArmed(w, attacker) || attackedRecently(w, victim, attacker, PK_ARM_MS) || isSparring(w, attacker, victim);
+}
+
 export function attackedRecently(w: World, a: string, b: string, ms = 30000): boolean {
   return pkNow(w) - (w.social.aggressions.get(`${a}>${b}`) ?? -Infinity) < ms;
 }
@@ -895,6 +956,7 @@ export function updateSocial(w: World): void {
     w.social.invites = w.social.invites.filter((i) => i.expiresAt > w.now);
   for (const [id, sk] of w.social.skulls) if (sk.until <= pkNow(w)) w.social.skulls.delete(id);
   for (const [id, until] of w.social.pzLocks) if (until <= pkNow(w)) w.social.pzLocks.delete(id);
+  if (w.social.pkArmed) for (const [id, until] of w.social.pkArmed) if (until <= pkNow(w)) w.social.pkArmed.delete(id);
   for (const [k, until] of w.social.revenge) if (until <= pkNow(w)) w.social.revenge.delete(k);
   // guerra de guildas: quem entrou ou saiu do mundo entra/sai do grupo da guilda
   if (w.social.war.mode === 'guilds' && w.now >= (w.social.war.nextSyncAt ?? 0)) {

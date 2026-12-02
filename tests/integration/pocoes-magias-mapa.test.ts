@@ -206,7 +206,7 @@ describe('preço do item e configurações por personagem', () => {
     const c = w.human.character;
     c.settings = {
       auto: { autoHeal: true, spellHeal: true, healBelow: 0.7 },
-      party: { formation: 'line', targeting: 'nearest' },
+      party: { formation: 'hold', targeting: 'leaderDefend', supply: 'suicide', attackMode: 'extreme' },
     };
     const back = parseSave(D, toSaveFile(c)).character;
     expect(back.settings?.auto).toMatchObject({ autoHeal: true, healBelow: 0.7 });
@@ -214,7 +214,7 @@ describe('preço do item e configurações por personagem', () => {
     const h = heroOf(sim, 'boladex', 5);
     invite(w, w.human.id, h.id);
     acceptInvite(w, h.id, w.human.id);
-    expect(partyOf(w, h.id)).toMatchObject({ formation: 'line', targeting: 'nearest' });
+    expect(partyOf(w, h.id)).toMatchObject({ formation: 'hold', targeting: 'leaderDefend', supply: 'suicide', attackMode: 'extreme' });
   });
 });
 

@@ -552,3 +552,26 @@ Knight).
   XP somada sem o par do Maguim/11 (travado na main): 47.503 → 48.723 (+2,6%); com ele, +20%. Ouro + banco no fim:
   13.878 → 9.040 (−35%): quem está "upando" compra mais poção. O estilo muda a sequência aleatória, então a variação
   por semente (−25% a +61%) é em boa parte sorte, não efeito do estilo. Nenhuma morte nas 16 rodadas.
+
+## Grupo reorganizado, modo PK e cerco (dez/2026)
+- Regras: ver o README ("Painel do grupo reorganizado"). Valores: modo PK dura 60 s depois do último ataque; vingança
+  só em quem atacou primeiro (60 s); Knight sai do cerco com < 55% de vida, ≤ 5 poções ou 3+ encostadas, < 75% de vida
+  e margem < 1,2 (antes < 45% e < 70% com margem < 1); quase-cerco = 1 saída e 2+ encostadas (passo a cada 1,5 s);
+  caveira vermelha: margem +0,6, puxa 1 criatura a menos, área com jogador 3+ níveis acima ×0,1, com 2+ jogadores ×0,3.
+- **Medição** (`hero-life`, 90 min do nível 1, sozinho, sementes 11 e 23; XP · ouro+banco · poções · mortes):
+
+  | Herói (semente) | antes (main d74f631) | depois |
+  |---|---|---|
+  | Boladex (11) | 5.917 · 3.948 · 171 · 0 | 6.251 · 5.869 · 191 · 0 |
+  | Boladex (23) | 6.568 · 946 · 211 · 0 | 5.102 · 3.502 · 160 · 0 |
+  | Maguim (11) | 8.485 · 237 · 465 · 0 | 10.347 · 2.185 · 416 · 0 |
+  | Maguim (23) | 5.664 · 105 · 383 · 0 | 7.116 · 191 · 434 · 1 |
+  | Mano Cura (11) | 8.942 · 775 · 379 · 0 | 6.946 · 1.381 · 362 · 0 |
+  | Mano Cura (23) | 9.271 · 426 · 397 · 0 | 6.775 · 214 · 365 · 0 |
+  | Distanciado (11) | 7.048 · 2.042 · 219 · 0 | 6.852 · 2.067 · 206 · 0 |
+  | Distanciado (23) | 5.313 · 561 · 210 · 0 | 5.866 · 1.690 · 191 · 0 |
+
+  XP somada 57.208 → 55.255 (−3,4%), ouro + banco 9.040 → 17.104 (+89%), poções 2.435 → 2.325 (−4,5%). A direção da XP
+  muda de semente para semente (−27% a +26%): é sorteio, não efeito claro. A morte (Maguim/23, nível 6) foi um puxão de
+  5 lobos e 3 ursos sem mana, não as regras novas de fuga. As regras de grupo, PK e caveira vermelha não aparecem nesta
+  medição (herói sozinho, sem PK).

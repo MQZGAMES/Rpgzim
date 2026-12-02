@@ -364,11 +364,11 @@ describe('modo lurar', () => {
     expect(w.social.party?.targeting).toBe('lure');
   });
 
-  it('o tanque é o Knight e, sem Knight, o Paladin', async () => {
+  it('quem lura é o Knight herói (nunca o jogador) e, sem Knight, o membro mais forte que não é o líder', async () => {
     const { lureTankId } = await import('../../src/game/social/social');
     const { w, h } = withHero('boladex');
     partyUp(w, h);
-    expect(lureTankId(w, w.social.party!)).toBe(w.human.id); // o jogador (Knight) é o tanque
+    expect(lureTankId(w, w.social.party!)).toBe(h.id); // o jogador (Knight) é o líder: quem lura é a IA
     expect(h.character.vocation).toBe('knight');
   });
 });

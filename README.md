@@ -663,3 +663,24 @@ Pixelify Sans (logotipo), ambas SIL Open Font License, via @fontsource.
   vencem. Ninguém começa briga com quem está muitos níveis acima: o limite é max(5, 15% do nível) + 2 por colega por
   perto, até +6. Com o golpe final num inimigo quase morto, o limite não vale.
 - **Painel do grupo**: nome, nível e vocação numa linha que não quebra, mais vida, mana, distância e o que cada herói faz.
+
+## Painel do grupo reorganizado e IA mais esperta (dez/2026)
+- **Formação**: seguir o líder · livre · segurar posição (todos parados onde estão; só batem no que chega ao alcance).
+  A antiga "fila" virou "seguir".
+- **Dinâmica de caça**: só o alvo do líder (ignoram todo o resto) · alvo do líder e autodefesa (padrão) · mais próximo ·
+  lurar (o grupo fica parado; o Knight herói, ou sem ele o membro mais forte que não é o líder, puxa as criaturas).
+- **Ordem aos heróis**: suicida (ficam no grupo mesmo sem poção, só avisam) · recarregar (padrão: vão à vila vender o
+  loot, comprar vida e mana e voltam).
+- **Modo de ataque**: econômico (padrão: a magia mais eficiente) · extremo (a que mais tira por uso, área inclusive,
+  com poção de mana mais cedo; o Druid ainda guarda mana para curar).
+- Ações rápidas: atacar o seu alvo (30 s) e voltar à vila agora.
+- **Modo PK por personagem**: todos começam com ele desligado. Liga quando o personagem mira alguém e desliga 1 min
+  depois do último ataque (chip "PK" no HUD). Desligado, a magia de área não acerta quem ele não mirou, exceto quem o
+  atacou. O botão de caveira continua sendo a permissão de PK do mundo.
+- Com 4 mortes injustas (a caveira vermelha + 1), o herói só ataca quem o atacou.
+- **Vingança uma vez só**: contra quem o matou ou o atacou primeiro. Depois da briga, vencendo ou não, esquece e recomeça.
+- Membro de grupo que morre compra vida e mana antes de voltar, se tiver dinheiro.
+- Morreu com caveira vermelha: compra o barato (até 1/4 do que tem) e caça com cuidado, longe de aglomerações e de
+  quem tem nível mais alto.
+- **Cerco**: quase cercado (uma saída e 2+ criaturas encostadas), ele sai antes de fechar. O Knight abre caminho com
+  menos de 55% de vida. Sem nenhuma poção de vida, corre para a vila ignorando todos, exceto no grupo "suicida".
