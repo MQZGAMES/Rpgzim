@@ -583,3 +583,16 @@ Knight).
 - Medição (`hero-life`, Distanciado, 90 min do nível 1, sementes 11/23; XP · abates · poções · mortes): antes
   6.852 · 884 · 206 · 0 / 5.866 · 890 · 191 · 0; depois 9.180 · 987 · 239 · 0 / 9.115 · 981 · 291 · 0 (+34% / +55% de XP).
   Com o dano maior ele passa a caçar presas mais fortes, que rendem mais XP por abate e gastam mais poção.
+
+## IA focada em subir de nível, grupo de 4 e auto-ataque (dez/2026)
+Medido com `tests/tools/party-hunt.test.ts` (Knight, Sorcerer, Druid e Paladin num grupo fixo, 60 min, sementes 11/23)
+e `tests/tools/hero-deaths.test.ts`:
+- Grupo de 4, nível 30: XP/h por herói 16,8k → 37,6k; nível 60: 32,8k → 64,2k. Antes o grupo se desfazia na primeira ida
+  à vila (cada um caçava sozinho); agora quem precisa repor vai e volta. Caças: ogro (n47) e yeti (n39) no nível 30;
+  behemoth (n76) e dragão de gelo (n68) no nível 60. Poções/h por herói: 56 → 37 (n30) e 66 → 62 (n60). 1 morte em 8 h
+  de herói no nível 60 (Paladin fugindo).
+- A dinâmica "lurar" rendeu menos que "líder + defesa" com líder herói (21,7k e 34,7k): o padrão continua.
+- Mortes dos heróis soltos no mundo (sementes 11-14, níveis 12-80, 168 h de herói): 7 → 3. A causa principal era ficar
+  parado na fuga sem rota com casas livres em volta; agora ele procura uma saída alguns passos adiante e o mago sem mana
+  e sem poção de mana foge antes.
+- Paladin solo (Distanciado, 90 min do nível 1): XP +15% / +0%, abates +8% / +7%, 0 mortes.

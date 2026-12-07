@@ -464,7 +464,9 @@ upgrade), treino com Espada de Treino nos slimes e ajuda ao jogador quando um mo
 
 ## Grupo, PK e modo de ataque
 - **Modo de ataque** e **PK**: botões quadrados ao lado do menu (mesmo visual), com o estado escrito embaixo.
-  *Seguir* persegue o alvo; *Parado* ataca só o que estiver ao alcance (salvo no personagem).
+  *Seguir* persegue o alvo; *Parado* ataca só o que estiver ao alcance; *Manter distância* fica a 3 casas do alvo,
+  recua na hora de quem se aproxima (diagonais valendo), evita becos e cantos e procura outra saída quando fecha
+  (salvo no personagem).
 - **Toque num personagem** (ex.: Boladex; o toque vale no corpo e no nome dele): menu discreto com nome, vida e
   ícones — convidar (ele responde na hora), controles do grupo e atacar (só quando permitido); tocar no chão
   fecha o menu e anda. **Toque duplo** no personagem ataca direto (com PK ligado
@@ -682,5 +684,16 @@ Pixelify Sans (logotipo), ambas SIL Open Font License, via @fontsource.
 - Membro de grupo que morre compra vida e mana antes de voltar, se tiver dinheiro.
 - Morreu com caveira vermelha: compra o barato (até 1/4 do que tem) e caça com cuidado, longe de aglomerações e de
   quem tem nível mais alto.
+- **Seu auto-ataque no grupo** (painel do grupo, quando você não é o líder): seguindo o líder, a IA ataca por você
+  pela dinâmica de caça (alvo do líder, líder + defesa, mais próximo, lurar) e usa as magias pelo modo de ataque
+  (econômico ou extremo). Um alvo que você marcar é respeitado. Atacar não larga mais o seguir: você luta perto do
+  grupo e, se andar por conta própria, o seguir volta sozinho.
+- **IA focada em subir de nível**: caçando, todos os estilos preferem presas mais fortes e levam mais poção. Grupo de
+  3+ arrisca mais (ainda mais com Druid), vai para as áreas mais difíceis, leva 35% a mais de poção de vida e mana,
+  emenda as lutas (pausas menores e o lurador puxa a próxima leva enquanto a última cai). Grupo só de heróis não se
+  desfaz mais quando alguém precisa da vila: ele vai, repõe e volta.
+- **Sorcerer**: com a Nova de Fogo pronta, chega mais perto do bolo de criaturas para acertar o máximo delas.
+- **Paladin sozinho**: junta até 10 criaturas no trem, usa o Disparo Divino mais cedo, atordoa a criatura rápida que
+  chega perto e, quando o circular trava num canto, procura uma saída alguns passos adiante.
 - **Cerco**: quase cercado (uma saída e 2+ criaturas encostadas), ele sai antes de fechar. O Knight abre caminho com
   menos de 55% de vida. Sem nenhuma poção de vida, corre para a vila ignorando todos, exceto no grupo "suicida".

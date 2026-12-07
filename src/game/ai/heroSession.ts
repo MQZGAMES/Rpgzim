@@ -65,18 +65,18 @@ export interface SessionTuning {
 export function sessionTuning(style: SessionStyle | undefined): SessionTuning {
   switch (style) {
     case 'leveler':
-      return { huntLevel: 1.5, lootWeight: 0, potionStock: 1.35, weakGap: 5, groupBias: 0.1, pkBias: 0 };
+      return { huntLevel: 2, lootWeight: 0, potionStock: 1.4, weakGap: 5, groupBias: 0.15, pkBias: 0 };
     case 'looter':
-      return { huntLevel: 0, lootWeight: 0.6, potionStock: 1, weakGap: 12, groupBias: 0, pkBias: 0 };
+      return { huntLevel: 0.5, lootWeight: 0.35, potionStock: 1.1, weakGap: 8, groupBias: 0, pkBias: 0 };
     case 'merchant':
-      return { huntLevel: -0.5, lootWeight: 0.35, potionStock: 0.9, weakGap: 10, groupBias: 0, pkBias: 0 };
+      return { huntLevel: 0, lootWeight: 0.2, potionStock: 1, weakGap: 8, groupBias: 0, pkBias: 0 };
     case 'social':
-      return { huntLevel: 0, lootWeight: 0, potionStock: 1, weakGap: 8, groupBias: 0.35, pkBias: 0 };
+      return { huntLevel: 1, lootWeight: 0, potionStock: 1.15, weakGap: 6, groupBias: 0.35, pkBias: 0 };
     case 'pker':
-      return { huntLevel: 0.5, lootWeight: 0.2, potionStock: 1.2, weakGap: 8, groupBias: -0.1, pkBias: 0.45 };
+      return { huntLevel: 1, lootWeight: 0.1, potionStock: 1.25, weakGap: 6, groupBias: -0.1, pkBias: 0.45 };
     default:
-      // equilibrado: igual à IA de antes dos estilos
-      return { huntLevel: 0, lootWeight: 0, potionStock: 1, weakGap: 8, groupBias: 0, pkBias: 0 };
+      // equilibrado: caçando, o foco é subir de nível (presa mais forte, mais poção)
+      return { huntLevel: 1, lootWeight: 0, potionStock: 1.15, weakGap: 6, groupBias: 0, pkBias: 0 };
   }
 }
 

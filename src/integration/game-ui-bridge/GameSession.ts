@@ -231,6 +231,7 @@ export class GameSession {
   }
   setAuto(patch: Partial<AutoSettings>): void {
     this.sim.setAuto(patch);
+    this.dirty = true;
     const c = this.sim.world.human.character;
     c.settings = { ...c.settings, auto: { ...this.sim.world.auto } };
     this.saves.requestSave(() => this.sim.snapshotCharacter());
@@ -649,6 +650,12 @@ export class GameSession {
   setWar(mode: WarMode): void {
     this.sim.setWar(mode);
     this.audio.play(mode === 'off' ? 'ui' : 'error');
+    this.dirty = true;
+    this.saves.requestSave(() => this.sim.snapshotCharacter());
+  }
+  setAttackStance(stance: 'chase' | 'stand' | 'distance'): void {
+    this.sim.setAttackStance(stance);
+    this.audio.play('ui');
     this.dirty = true;
     this.saves.requestSave(() => this.sim.snapshotCharacter());
   }
