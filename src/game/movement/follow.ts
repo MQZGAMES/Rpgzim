@@ -20,7 +20,7 @@ export function actorSpeed(w: World, p: PlayerEntity): number {
 /** Quem segue o líder (formação seguir/fila) e ficou para trás ganha um fôlego, limitado pela velocidade do líder. */
 export function followCatchUp(w: World, p: PlayerEntity): number {
   const party = partyOf(w, p.id);
-  if (!party || party.formation === 'free' || party.leaderId === p.id || p.targetId) return 1;
+  if (!party || party.formation === 'free' || party.leaderId === p.id || (p.targetId && !p.following)) return 1;
   const leader = actorById(w, party.leaderId);
   if (!leader || leader.dead) return 1;
   const d = chebyshev(leader, p);

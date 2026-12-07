@@ -205,6 +205,8 @@ export interface UiSnapshot {
     targeting: 'leader' | 'leaderDefend' | 'nearest' | 'lure';
     supply: 'suicide' | 'restock';
     attackMode: 'economic' | 'extreme';
+    /** Seu auto-ataque no grupo (só vale seguindo outro líder). */
+    autoAttack: boolean;
     /** Quem puxa as criaturas no modo lurar (nome), ou null. */
     lurer: string | null;
     friendlyFire: boolean;
@@ -243,6 +245,8 @@ export interface UiSnapshot {
     guilds: { name: string; members: { id: string; name: string; level: number; me: boolean }[] }[];
   };
   standAttack: boolean;
+  /** Modo de ataque: seguir o alvo, parado ou manter distância. */
+  attackStance: 'chase' | 'stand' | 'distance';
   /** Personagem marcado no botão de seleção (o ataque vai nele). */
   selectedActor: { id: string; name: string } | null;
   /** "Ir até": o personagem que você está indo encontrar (e a distância). */
@@ -572,6 +576,7 @@ function partyView(sim: GameSimulation): UiSnapshot['party'] {
     targeting: party.targeting,
     supply: party.supply ?? 'restock',
     attackMode: party.attackMode ?? 'economic',
+    autoAttack: w.auto.partyAutoAttack === true,
     lurer: (() => {
       const id = lureTankId(w, party);
       return id ? (actorById(w, id)?.character.name ?? null) : null;
@@ -725,6 +730,7 @@ export function buildSnapshot(sim: GameSimulation, version: number): UiSnapshot 
           : [],
     },
     standAttack: c.flags.standAttack === true,
+    attackStance: c.flags.keepDistance === true ? 'distance' : c.flags.standAttack === true ? 'stand' : 'chase',
     goingTo: (() => {
       const t = sim.goToId ? w.heroes.get(sim.goToId) : undefined;
       return t ? { name: t.character.name, distance: Math.max(Math.abs(t.x - w.human.x), Math.abs(t.y - w.human.y)) } : null;

@@ -52,22 +52,26 @@ export function HudButton({
 /** Modo de ataque (seguir/parado), PK e atalho do grupo — entram na mesma grade dos botões de menu. */
 export function QuickToggles() {
   const session = useSession();
-  const stand = useSnap((s) => s.standAttack);
+  const stance = useSnap((s) => s.attackStance);
   const pvp = useSnap((s) => s.pvp);
   const partySize = useSnap((s) => s.party?.members.length ?? 0);
+  // um toque troca: seguir o alvo → parado → manter distância → seguir
+  const next = stance === 'chase' ? 'stand' : stance === 'stand' ? 'distance' : 'chase';
   return (
     <>
       <HudButton
-        icon={stand ? 'ui_stand' : 'ui_follow'}
+        icon={stance === 'stand' ? 'ui_stand' : stance === 'distance' ? 'ui_target' : 'ui_follow'}
         label={
-          stand
-            ? 'Atacar parado: não persegue o alvo (toque para seguir)'
-            : 'Seguir o alvo: persegue até alcançar (toque para atacar parado)'
+          stance === 'stand'
+            ? 'Atacar parado: não persegue o alvo (toque para manter distância)'
+            : stance === 'distance'
+              ? 'Manter distância: fica a 3 casas do alvo e recua de quem se aproxima (toque para seguir o alvo)'
+              : 'Seguir o alvo: persegue até alcançar (toque para atacar parado)'
         }
-        onClick={() => session.setStandAttack(!stand)}
+        onClick={() => session.setAttackStance(next)}
         testId="toggle-stand"
-        pressed={stand}
-        pip={stand ? 'parado' : undefined}
+        pressed={stance !== 'chase'}
+        pip={stance === 'stand' ? 'parado' : stance === 'distance' ? 'dist' : undefined}
       />
       <HudButton
         icon="ui_skull"
@@ -312,6 +316,26 @@ export function PartyPanel() {
             ))}
           </div>
         </Section>
+        {!lead && (
+          <Section
+            title="Seu auto-ataque"
+            hint="Seguindo o líder, a IA ataca por você conforme a dinâmica de caça e o modo de ataque do grupo. Você pode marcar outro alvo ou andar quando quiser: o seguir volta sozinho."
+          >
+            <Segmented
+              value={party.autoAttack ? 'on' : 'off'}
+              disabled={false}
+              testId="party-autoattack"
+              onChange={(v) => session.setAuto({ partyAutoAttack: v === 'on' })}
+              options={[
+                { v: 'on', label: 'Ligado', hint: 'A IA ataca por você enquanto segue o líder' },
+                { v: 'off', label: 'Desligado', hint: 'Você escolhe os alvos' },
+              ]}
+            />
+            {party.autoAttack && party.formation !== 'follow' && (
+              <div className="mt-1 text-[11px] text-muted">Só age com a formação &quot;Seguir o líder&quot;.</div>
+            )}
+          </Section>
+        )}
         <Section title="Formação" hint="Como os membros se posicionam.">
           <Segmented
             value={party.formation}

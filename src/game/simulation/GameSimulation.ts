@@ -110,6 +110,8 @@ import {
 import type { OfferSide } from '../../domain/rules/market';
 import { actorSpeed, chaseStep, followCatchUp, spreadStep, trailStep } from '../movement/follow';
 import { DEFAULT_AUTO, updateAutoPlay, type AutoSettings } from '../ai/autoPlay';
+import { updatePartyAutoAttack } from '../ai/partyAutoAttack';
+import { KEEP_DISTANCE, keepDistanceTick, type AttackStance } from '../movement/keepAway';
 import {
   answerInviteNow,
   heroWarChanged,
@@ -146,6 +148,8 @@ export interface SimulationOptions {
 
 /** Depois de atacar, quem segue o líder fica caçando em paz por este tempo antes de voltar a segui-lo. */
 const FOLLOW_COMBAT_PAUSE_MS = 6000;
+/** Seguindo o líder e lutando: casas a mais de folga para alcançar o alvo antes de voltar para perto do líder. */
+const FOLLOW_FIGHT_SLACK = 2;
 
 export class GameSimulation {
   readonly world: World;
@@ -390,6 +394,7 @@ export class GameSimulation {
     this.longReplans = 0;
     this.tickActor(step);
     updateAutoPlay(w);
+    updatePartyAutoAttack(w);
     // heróis: mesma sequência do jogador, cada um no próprio contexto, guiados pela IA
     for (const h of w.heroes.values())
       asActor(w, h, () => {
@@ -456,29 +461,28 @@ export class GameSimulation {
     // O caminho é refeito a cada ~0,25 s enquanto anda (sem parar entre recálculos) e para perto dele.
     // atacar cancela o seguir: o caminho do seguir é largado ao mirar uma criatura e só volta depois de ~6 s sem combate
     if (p === w.human && this.goToId && this.goToTick()) return;
-    if (p === w.human && p.following && (p.targetId || w.now - p.lastAttackAt < FOLLOW_COMBAT_PAUSE_MS)) {
-      p.path = null;
-      p.pathGoal = null;
-      p.following = false;
-    }
+    // seguindo o líder, atacar NÃO larga o seguir: o jogador luta do lado do grupo (pode se afastar um pouco para
+    // alcançar o alvo, ou andar por conta própria) e retoma o seguir sozinho
+    const fighting = !!p.targetId || w.now - p.lastAttackAt < FOLLOW_COMBAT_PAUSE_MS;
     if (
       p === w.human &&
       !this.goToId &&
-      !p.targetId &&
-      w.now - p.lastAttackAt >= FOLLOW_COMBAT_PAUSE_MS &&
       (!p.path?.length || p.following) &&
       w.now - p.lastMoveCommandAt > 1200
     ) {
       const spot = formationSpot(w, p.id);
+      const d = spot ? Math.max(Math.abs(spot.x - p.x), Math.abs(spot.y - p.y)) : 0;
+      // lutando: folga extra para alcançar o alvo antes de voltar para perto do líder
+      const leash = spot ? spot.tolerance + (fighting ? FOLLOW_FIGHT_SLACK : 0) : 0;
       if (!spot) p.following = false;
-      else if (Math.max(Math.abs(spot.x - p.x), Math.abs(spot.y - p.y)) <= spot.tolerance) {
+      else if (d <= leash) {
         if (p.following) {
           p.path = null;
           p.pathGoal = null;
           p.following = false;
         }
         // colado no líder ou num colega: abre 1 tile de folga (ninguém trava ninguém)
-        if (spreadStep(w, p)) return;
+        if (!fighting && spreadStep(w, p)) return;
       } else if (trailStep(w, p, spot.tolerance) === 'moved') {
         p.following = true; // anda pela trilha do líder: sem recalcular rota a cada passo
         return;
@@ -549,7 +553,20 @@ export class GameSimulation {
     // perseguição automática do alvo quando fora de alcance (desligada no modo "atacar parado")
     const t = currentTarget(w) ?? currentActorTarget(w);
     const stand = p.character.flags.standAttack === true;
-    if (t && !stand && !p.chasePaused && !weaponCanReach(w, t)) {
+    // seguindo o líder: não persegue o alvo para longe do grupo (só o que está perto o bastante para alcançar)
+    const spot = p === w.human ? formationSpot(w, p.id) : null;
+    const tooFar =
+      !!t &&
+      !!spot &&
+      Math.max(Math.abs(t.x - spot.x), Math.abs(t.y - spot.y)) >
+        spot.tolerance + FOLLOW_FIGHT_SLACK + Math.max(1, p.stats.weapon.range);
+    // modo "manter distância": fica a 3 casas do alvo, foge de quem chega perto e não entra em beco
+    if (t && !stand && p === w.human && p.character.flags.keepDistance === true && !p.chasePaused) {
+      const anchor = spot ? { x: spot.x, y: spot.y, leash: spot.tolerance + FOLLOW_FIGHT_SLACK } : null;
+      keepDistanceTick(w, p, t, tooFar, anchor);
+      return;
+    }
+    if (t && !stand && !p.chasePaused && !tooFar && !weaponCanReach(w, t)) {
       // sem arma (só magias): para a uns 4 tiles do alvo, no alcance dos feitiços
       const spellOnly = !p.character.equipment.mainHand && p.character.vocation !== 'knight';
       let stop = spellOnly ? 4 : p.stats.weapon.range <= 1 ? 1 : Math.max(1, p.stats.weapon.range - 1);
@@ -1078,11 +1095,20 @@ export class GameSimulation {
   }
   /** Modo de ataque: parado (não persegue o alvo) ou seguindo o alvo. */
   setStandAttack(stand: boolean): void {
+    this.setAttackStance(stand ? 'stand' : 'chase');
+  }
+  /** Modo de ataque: seguir o alvo, atacar parado ou manter distância (3 casas do alvo, recuando de quem chega perto). */
+  setAttackStance(stance: AttackStance): void {
     const c = this.world.player.character;
-    c.flags.standAttack = stand;
+    c.flags.standAttack = stance === 'stand';
+    c.flags.keepDistance = stance === 'distance';
     message(
       this.world,
-      stand ? 'Modo de ataque: parado (não persegue o alvo).' : 'Modo de ataque: seguir o alvo.',
+      stance === 'stand'
+        ? 'Modo de ataque: parado (não persegue o alvo).'
+        : stance === 'distance'
+          ? `Modo de ataque: manter distância (${KEEP_DISTANCE} casas do alvo, recuando de quem se aproxima).`
+          : 'Modo de ataque: seguir o alvo.',
       'system',
     );
     this.world.events.emit('socialChanged', {});

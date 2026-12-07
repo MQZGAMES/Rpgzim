@@ -373,8 +373,8 @@ describe('modo lurar', () => {
   });
 });
 
-describe('atacar cancela o seguir do jogador', () => {
-  it('ao mirar uma criatura o jogador larga o caminho do seguir e só volta a seguir depois de um tempo sem combate', () => {
+describe('atacar não cancela o seguir do jogador', () => {
+  it('com alvo longe do líder o jogador continua seguindo (luta perto do grupo e não corre atrás do alvo)', () => {
     const { sim, w, h } = withHero('boladex');
     const start = runway(sim);
     sim.teleportPlayer(start.x, start.y);
@@ -390,24 +390,18 @@ describe('atacar cancela o seguir do jogador', () => {
     const m = [...w.monsters.values()][0]!;
     m.alive = true;
     m.hp = 1e6;
-    m.x = p.x + 3;
-    m.y = p.y;
+    m.x = start.x - 3;
+    m.y = start.y;
     m.homeX = m.x; // (senão volta para o ponto de surgimento, longe dali)
     m.homeY = m.y;
+    m.slowUntil = Infinity;
+    m.slowFactor = 0;
     p.targetId = m.id;
-    advance(sim, 700, 50);
-    expect(p.following).toBe(false);
-    expect(p.path?.length ?? 0).toBe(0);
-    // sem alvo e sem combate por 6 s: volta a seguir (a criatura sai de cena: perto dele, ela continuaria a luta)
-    p.targetId = null;
-    p.lastAttackAt = w.now;
-    m.alive = false;
-    m.respawnAt = Infinity;
-    m.targetId = null;
-    w.occupancy.delete(m.y * w.map.width + m.x);
-    advance(sim, 3000, 50);
-    expect(p.following).toBe(false);
-    advance(sim, 4500, 50);
+    const x0 = p.x;
+    advance(sim, 4000, 50);
+    // seguiu o líder (que caça mais adiante) em vez de ir até a criatura do outro lado
     expect(p.following).toBe(true);
+    expect(p.x - x0).toBeGreaterThanOrEqual(8);
+    expect(p.targetId).toBe(m.id); // e o alvo continua marcado
   });
 });

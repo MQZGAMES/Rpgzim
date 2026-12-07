@@ -34,6 +34,8 @@ export interface AutoSettings {
   groupBelow: number;
   /** Qual poção usar primeiro: a que mais se ajusta ao que falta, a menor ou a maior. */
   prefer: 'fit' | 'small' | 'large';
+  /** Auto-ataque no grupo: seguindo outro líder, a IA ataca pela dinâmica de caça e pelo modo de ataque do grupo. */
+  partyAutoAttack: boolean;
 }
 
 export const DEFAULT_AUTO: AutoSettings = {
@@ -53,6 +55,7 @@ export const DEFAULT_AUTO: AutoSettings = {
   healGroup: false,
   groupBelow: 0.5,
   prefer: 'fit',
+  partyAutoAttack: false,
 };
 
 /** Aceita o formato antigo das configurações (autoPotion/autoHeal avulsos) e completa o que falta com os padrões. */

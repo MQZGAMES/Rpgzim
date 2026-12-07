@@ -41,6 +41,7 @@ import {
   SAFE_MARGIN,
 } from './heroThreat';
 import { castCheck, castSpell } from '../abilities/spells';
+import { keepAwayStep } from '../movement/keepAway';
 import { spellManaCost } from '../../domain/rules/spells';
 
 import { bestPotionFor, canDrink, potionAmount, potionsByKind, usablePotionCount } from '../../domain/rules/potions';
@@ -172,6 +173,8 @@ export interface HeroBrainState {
   drinkLog: { at: number; heal: number }[];
   /** Até quando a caça (ou o grupo) está "pesada": estoca mais poção e sente melhor o risco. */
   heavyUntil: number;
+  /** Caçando num grupo de 3+ até este instante: leva mais poção (o grupo grande vai para as áreas mais difíceis). */
+  bigGroupUntil?: number;
   /** Está sem recursos (poucas poções): caça só o que é folgado, com margem maior. */
   frugal: boolean;
   /** Motivo da última fuga (diagnóstico). */
@@ -570,7 +573,7 @@ function manaGoal(w: World, h: HeroEntity): number {
   const base = Math.max(mul >= 2 ? 180 : 0, Math.round(h.stats.maxMana * mul));
   if (mul < 2) return base;
   const recent = h.brain.manaLog.filter((d) => w.now - d.at < 12 * 60000).reduce((s, d) => s + d.mana, 0);
-  return Math.round(Math.min(Math.max(base, h.stats.maxMana * 5), Math.max(base, (recent / 12) * 14 * 1.15)));
+  return Math.round(groupStock(h, w.now) * Math.min(Math.max(base, h.stats.maxMana * 5), Math.max(base, (recent / 12) * 14 * 1.15)));
 }
 
 /** Bebe a poção de mana e anota quanto recuperou (o consumo real define o estoque de mana). */
@@ -609,8 +612,13 @@ function healGoal(h: HeroEntity, now = 0): number {
   // (com 15% de folga sobre o consumo: acabar a poção no meio da caça custa a vida)
   const burn = h.stats.maxHealth >= 400 ? (recent / 12) * 14 * (heavy ? 1.4 : 1) * 1.15 : 0;
   // estilo da sessão: quem quer upar rápido leva mais poção (gasta mais para não parar)
-  const stock = sessionTuning(b.session?.style).potionStock;
+  const stock = sessionTuning(b.session?.style).potionStock * groupStock(h, now);
   return Math.min(h.stats.maxHealth * 30, Math.max(600, h.stats.maxHealth * (heavy ? 7 : 5), burn) * stock);
+}
+
+/** Grupo grande (3+) caça pesado: leva 35% a mais de poção de vida e de mana. */
+function groupStock(h: HeroEntity, now: number): number {
+  return (h.brain.bigGroupUntil ?? 0) > now ? 1.35 : 1;
 }
 
 /** Margem exigida para puxar uma luta: o corajoso aceita menos, o prudente exige mais. */
@@ -625,12 +633,19 @@ function needMargin(w: World, h: HeroEntity): number {
     (h.brain.frugal ? 0.3 : 0) +
     scarce -
     // em grupo o dano e a cura se somam: aceita lutas mais duras (até -0,45 com 3 colegas por perto)
-    Math.min(3, alliesNear(w, h)) * 0.15 +
+    Math.min(3, alliesNear(w, h)) * 0.15 -
+    // grupo de 3+ arrisca mais (o tanque segura, a cura do Druid e o dano somado fecham a luta rápido)
+    (alliesNear(w, h) >= 2 ? 0.15 + (groupHasHealer(w, h) ? 0.1 : 0) : 0) +
     // quem luta de longe não aguenta ser cercado (as criaturas contornam e tomam as casas em volta): mais folga
     (isRanged(h.character.vocation) ? 0.2 : 0) +
     personaOf(h.hero.temperament).margin +
     (redCautious(w, h) ? 0.6 : 0) // caveira vermelha depois de morrer: só o que é bem tranquilo
   );
+}
+
+/** Algum colega por perto cura o grupo (Druid)? */
+function groupHasHealer(w: World, h: HeroEntity): boolean {
+  return h.character.vocation === 'druid' || alliesAround(w, h).some((a) => a.character.vocation === 'druid');
 }
 
 /** Morreu com a caveira vermelha e ela ainda vale: caça com cuidado e compra barato. */
@@ -884,6 +899,7 @@ export function updateHeroBrain(w: World, h: HeroEntity): void {
     h.path = null;
     if (goal) goTo(w, h, goal.x, goal.y);
   }
+  if ((partyOf(w, h.id)?.members.length ?? 0) >= 3) b.bigGroupUntil = w.now + 10 * 60000;
   survive(w, h);
   stayWithHuman(w, h);
   // caveira vermelha depois de morrer: personagem mais forte chegou perto da caça — troca de área
@@ -1388,7 +1404,14 @@ function survive(w: World, h: HeroEntity): void {
   // (a régua trabalha com a média e achava a luta folgada; era assim que o Chefe Goblin matava os magos novatos)
   const lethal = attackers.find((m) => isLethal(h, m));
   if (lethal) hb.avoid[lethal.def.id] = Math.max(hb.avoid[lethal.def.id] ?? 0, w.now + 25 * 60000);
+  // mago sem mana e sem poção de mana, com criatura em cima: a varinha não bate — ficar é só apanhar
+  const manaDry =
+    (h.character.vocation === 'sorcerer' || h.character.vocation === 'druid') &&
+    attackers.length >= 2 &&
+    !canHitNow(w, h) &&
+    pickManaPotion(w, h) < 0;
   const wouldFlee =
+    manaDry ||
     outmatched ||
       swarmed ||
       train ||
@@ -1792,6 +1815,8 @@ function scoreQuarries(w: World, h: HeroEntity, explore = false): QuarryScore[] 
     // a caça que mais rendeu de verdade (já conhecida, sem morte recente) ganha um empurrão: ele volta para ela
     if (st && st.ms > 5 * 60000 && id === favoriteHunt(h) && w.now - st.lastDeathAt > 30 * 60000)
       score *= 1.15;
+    // grupo de 3+: vai para as áreas mais difíceis (presa acima do nível dele rende mais XP por abate e o grupo aguenta)
+    if (alliesNear(w, h) >= 2) score *= 1 + 0.04 * Math.max(-8, Math.min(12, min - h.character.level));
     if (explore && !st) score *= 2.5; // vontade de conhecer uma área nova
     // caveira vermelha depois de morrer: longe de gente (aglomeração) e, mais ainda, de quem tem nível mais alto
     if (cautious) {
@@ -1922,7 +1947,8 @@ function hunt(w: World, h: HeroEntity, training: boolean, assisting = false): vo
   else if (hm.lastTarget) {
     // o alvo caiu: como gente, olha a tela (o loot, a próxima criatura) antes de puxar outra
     hm.lastTarget = null;
-    hm.lookUntil = w.now + profileOf(h).reactionMs * (1.2 + w.rng.next() * 1.6);
+    // (em grupo o ritmo é mais rápido: o próximo já está vindo)
+    hm.lookUntil = w.now + profileOf(h).reactionMs * (1.2 + w.rng.next() * 1.6) * (alliesNear(w, h) ? 0.4 : 1);
   }
   // Paladin solo: lura (puxa mais criaturas enquanto a régua de kiting aprova) e escolhe o alvo do trem
   if (!training && soloKiter(w, h) && kiteTick(w, h)) return;
@@ -1933,7 +1959,8 @@ function hunt(w: World, h: HeroEntity, training: boolean, assisting = false): vo
     const adjacent = [...w.monsters.values()].filter((m) => m.alive && chebyshev(m, h) <= 1);
     if (!training || assisting) {
       if (castsNow(w, h, adjacent.length)) fightSpells(w, h, target, adjacent.length);
-      if (!soloKiter(w, h)) keepDistance(w, h);
+      // Sorcerer com a Nova de Fogo pronta: chega mais perto do bolo para pegar o máximo de criaturas de uma vez
+      if (!soloKiter(w, h) && !novaApproach(w, h)) keepDistance(w, h);
     }
     // Loot no mesmo passo do combate: o que já está ao alcance é pego sem largar a criatura e, se for
     // seguro, ele já vai buscando o que caiu mais longe (sobreviver e atacar continuam em primeiro lugar).
@@ -2106,10 +2133,13 @@ function isFleeing(w: World, h: HeroEntity, t: MonsterEntity | PlayerEntity): bo
 
 /** Algum colega de grupo por perto precisa respirar (vida abaixo de 55% ou mago com menos de 25% de mana)? */
 function partyNeedsBreath(w: World, h: HeroEntity): boolean {
+  // com o Druid curando, o grupo emenda as lutas (espera só quem está bem machucado)
+  const healer = groupHasHealer(w, h);
   return alliesAround(w, h).some((a) => {
     const mage = a.character.vocation === 'sorcerer' || a.character.vocation === 'druid';
     return (
-      a.character.health < a.stats.maxHealth * 0.55 || (mage && a.character.mana < a.stats.maxMana * 0.25)
+      a.character.health < a.stats.maxHealth * (healer ? 0.45 : 0.55) ||
+      (mage && a.character.mana < a.stats.maxMana * (healer ? 0.18 : 0.25))
     );
   });
 }
@@ -2351,6 +2381,17 @@ function fightSpells(w: World, h: HeroEntity, target: MonsterEntity, adjacent: n
     case 'paladin': {
       // lurando sozinho: a Chuva de Flechas no bolo vem primeiro (é para isso que ele junta as criaturas)
       if (soloKiter(w, h) && areaAt('arrow_rain', 'holy_arrow', 0.2)) return;
+      // criatura corpo a corpo mais rápida que ele chegando perto: a flecha que atordoa antes de ela encostar
+      if (soloKiter(w, h)) {
+        const runner = kiteTrain(w, h).find((m) => !outrunnable(w, h, m) && m.def.attack.range <= 2 && chebyshev(m, h) <= 3 && w.now >= m.slowUntil);
+        if (runner && manaPct > 0.15) {
+          const keep = target.id;
+          setTarget(w, runner.id);
+          const ok = cast('stunning_arrow');
+          setTarget(w, keep);
+          if (ok) return;
+        }
+      }
       if (dist <= 6 && manaPct > 0.4) keepFocus(w, h);
       // perto demais (corpo a corpo) ou fugindo: a flecha que deixa lento — dá tempo de recuar ou de alcançar
       if (
@@ -2367,11 +2408,54 @@ function fightSpells(w: World, h: HeroEntity, target: MonsterEntity, adjacent: n
         cast('sacred_fire')
       )
         return;
-      if (manaPct > 0.55 && cast('divine_shot')) return;
+      // lurando, o dano forte sai mais cedo (o trem morre mais rápido; a mana volta com as poções)
+      if (manaPct > (soloKiter(w, h) ? 0.35 : 0.55) && cast('divine_shot')) return;
       if (manaPct > 0.25) cast('holy_arrow');
       return;
     }
   }
+}
+
+/**
+ * Sorcerer: com a Nova de Fogo (área em volta dele, raio 4) pronta e mana para ela, dá um passo na direção do bolo de
+ * criaturas da briga quando isso coloca mais delas dentro do raio (e sem acordar as paradas). Com vida boa e alguém
+ * segurando (Knight por perto, Escudo de Mana ou a vida quase cheia). Lançada a Nova, o recuo de sempre volta.
+ * Retorna true se andou.
+ */
+function novaApproach(w: World, h: HeroEntity): boolean {
+  if (h.character.vocation !== 'sorcerer' || isMoving(h, w.now) || h.path?.length) return false;
+  const nova = w.data.spells.fire_nova;
+  if (!nova || h.character.level < nova.minLevel || !castCheck(w, nova).ok) return false;
+  if (h.character.mana < spellManaCost(nova, h.character.level) + h.stats.maxMana * 0.1) return false;
+  const pct = hpPct(h);
+  const tank = alliesAround(w, h).some((a) => a.character.vocation === 'knight' && chebyshev(a, h) <= 6);
+  const shield = h.buffs.some((b) => b.kind === 'manaShield');
+  if (pct < 0.6 || (!tank && !shield && pct < 0.85)) return false;
+  const r = (nova.radius ?? 4) + 0.5;
+  const members = partyMembers(w, h);
+  const fighting = [...w.monsters.values()].filter(
+    (m) => m.alive && !!m.targetId && (m.targetId === h.id || members.includes(m.targetId)) && chebyshev(m, h) <= 8,
+  );
+  if (fighting.length < 2) return false;
+  const hits = (at: { x: number; y: number }) =>
+    fighting.filter((m) => Math.hypot(m.x - at.x, m.y - at.y) <= r && hasLineOfSight(w, at, m)).length;
+  const allowIdle = alliesNear(w, h) > 0 ? 2 : 0;
+  const here = hits(h);
+  let best: { dx: number; dy: number; n: number } | null = null;
+  for (let dx = -1; dx <= 1; dx++)
+    for (let dy = -1; dy <= 1; dy++) {
+      if ((!dx && !dy) || !canEnter(w, h.x + dx, h.y + dy, false, h.id) || isPz(w.map, h.x + dx, h.y + dy)) continue;
+      if (dx && dy && (isSolid(w.map, h.x + dx, h.y) || isSolid(w.map, h.x, h.y + dy))) continue;
+      const at = { x: h.x + dx, y: h.y + dy };
+      // não entra encostado em mais criaturas do que aguenta (com tanque, até 1; sem, nenhuma)
+      if (fighting.filter((m) => m.def.attack.range <= 2 && chebyshev(m, at) <= 1).length > (tank || shield ? 1 : 0)) continue;
+      if (idleAround(w, at, Math.ceil(r)) > allowIdle) continue;
+      const n = hits(at);
+      if (!best || n > best.n) best = { dx, dy, n };
+    }
+  if (!best || best.n < Math.max(2, here + 1)) return false;
+  if (!aoeWorth(w, h, 'fire_nova', 'flame_lance', best.n, h.character.mana > h.stats.maxMana * 0.4)) return false;
+  return tryStep(w, h, best.dx, best.dy, speedOf(w, h), false);
 }
 
 /**
@@ -2407,7 +2491,7 @@ function keepDistance(w: World, h: HeroEntity): void {
 
 // ------------------------------------------------------------------ Paladin solo: lurar e circular
 /** Até quantas criaturas o Paladin solo junta no trem. */
-const KITE_MAX = 8;
+const KITE_MAX = 10;
 /** Distância que ele mantém das criaturas corpo a corpo. */
 const KITE_GAP = 3;
 /** Fração da régua normal exigida para puxar mais uma criatura corpo a corpo (mais lenta que ele, quase não acerta). */
@@ -2475,7 +2559,7 @@ function kiteTick(w: World, h: HeroEntity): boolean {
   const manaPct = h.character.mana / Math.max(1, h.stats.maxMana);
   const canPull =
     train.length < KITE_MAX &&
-    hpPct(h) >= 0.7 &&
+    hpPct(h) >= 0.65 &&
     manaPct >= 0.3 &&
     potionsOf(w, h) > LOW_POTIONS + 2 &&
     train.filter((m) => !outrunnable(w, h, m)).length === 0;
@@ -2576,8 +2660,12 @@ function kiteStep(w: World, h: HeroEntity): void {
       options.push({ dx, dy, score });
     }
   options.sort((a, c) => c.score - a.score);
-  // sem saída boa de lado: troca o sentido para a próxima volta
-  if (!options.length || options[0]!.score < (KITE_GAP - 1) * 3) k.flipAt = w.now;
+  // sem saída boa de lado: troca o sentido para a próxima volta e procura uma saída alguns passos adiante (contorna o
+  // canto/beco em vez de ficar encostado)
+  if (!options.length || options[0]!.score < (KITE_GAP - 1) * 3) {
+    k.flipAt = w.now;
+    if (keepAwayStep(w, h, { threats: melee, gap: KITE_GAP, target, range, anchor: { ...home, leash: 12 } })) return;
+  }
   // tenta da melhor para a pior (uma criatura pode ter acabado de entrar na casa escolhida)
   for (const o of options) if (tryStep(w, h, o.dx, o.dy, speedOf(w, h), false)) return;
 }
@@ -2813,13 +2901,12 @@ function lureTick(w: World, h: HeroEntity, party: NonNullable<ReturnType<typeof 
   if (w.now < b.nextLureAt || hpPct(h) < 0.7 || isPz(w.map, h.x, h.y) || !wellStocked(w, h)) return false; // tanque sem poção não lura
   if (mates.some((m) => m.character.health / Math.max(1, m.stats.maxHealth) < 0.5)) return false; // time ferido: nada de puxar mais
   const members = party.members;
-  // ainda tem criatura batendo no grupo: primeiro termina essa leva
-  if (
-    [...w.monsters.values()].some(
-      (m) => m.alive && m.targetId && members.includes(m.targetId) && chebyshev(m, h) <= 14,
-    )
-  )
-    return false;
+  // ainda tem criatura batendo no grupo: primeiro termina essa leva (a última, já quase morta, não segura a próxima:
+  // a nova leva chega enquanto ela cai — o grupo não fica parado esperando)
+  const left = [...w.monsters.values()].filter(
+    (m) => m.alive && m.targetId && members.includes(m.targetId) && chebyshev(m, h) <= 14,
+  );
+  if (left.length > 1 || (left.length === 1 && left[0]!.hp > left[0]!.def.health * 0.4)) return false;
   const idle = [...w.monsters.values()]
     .filter((m) => m.alive && !m.targetId && !isPz(w.map, m.x, m.y) && chebyshev(m, h) <= LURE_SCREEN)
     .sort((a, c) => chebyshev(a, h) - chebyshev(c, h));
@@ -2831,7 +2918,7 @@ function lureTick(w: World, h: HeroEntity, party: NonNullable<ReturnType<typeof 
     if (chosen.length >= 8 || fightMargin(w, h, trial) < needMargin(w, h)) break;
     chosen.push(...trial.filter((t) => !chosen.includes(t) && !t.targetId));
   }
-  b.nextLureAt = w.now + (chosen.length ? 12000 : 4000);
+  b.nextLureAt = w.now + (chosen.length ? 8000 : 3000);
   if (!chosen.length) return false;
   for (const m of chosen) aggro(w, m, h.id);
   b.lurePostUntil = w.now + 5000;
@@ -3577,10 +3664,22 @@ function retreat(w: World, h: HeroEntity): void {
       b.nextRouteAt = 0;
       return;
     }
-    // encurralado (nenhuma casa melhor que esta): luta contra quem está em cima dele — abre caminho pelo mais fraco
+    // encurralado (nenhuma casa melhor que esta): antes de parar, procura alguns passos adiante uma casa com saída
+    // (contorna o bolo pela brecha em vez de ficar parado apanhando de criaturas fracas)
     if (isMoving(h, w.now)) return;
+    const melee = chasers.filter((m) => m.def.attack.range <= 2);
+    if (
+      melee.length &&
+      keepAwayStep(w, h, { threats: melee, gap: 3, range: Math.max(1, h.stats.weapon.range), depth: 5 })
+    )
+      return;
     b.routeFailedAt = w.now;
     h.path = null;
+    // mago seco (varinha sem mana) não abre caminho: bebe mana para voltar a bater
+    if (!canHitNow(w, h)) {
+      const idx = pickManaPotion(w, h);
+      if (idx >= 0) drinkMana(w, h, idx);
+    }
     const foe = chasers.sort(
       (a, c) => chebyshev(a, h) - chebyshev(c, h) || a.hp / heroDpsVs(w, h, a, true) - c.hp / heroDpsVs(w, h, c, true),
     )[0];
@@ -3784,7 +3883,9 @@ function heroGroupLife(w: World, h: HeroEntity): void {
     // cansou do grupo, nível muito diferente ou o líder foi para longe demais
     if (w.now > b.groupUntil) return leaveHeroParty(w, h, 'time');
     if (Math.abs(leader.character.level - h.character.level) > 10) return leaveHeroParty(w, h, 'gap');
-    if (leader.id !== h.id && chebyshev(leader, h) > 40) return leaveHeroParty(w, h, 'gap');
+    // (quem foi repor na vila volta para o grupo: só desiste se o líder sumiu de vez no mapa)
+    if (leader.id !== h.id && chebyshev(leader, h) > (['town', 'follow', 'retreat', 'recover'].includes(b.mode) ? 160 : 40))
+      return leaveHeroParty(w, h, 'gap');
     // o líder convida mais um enquanto o grupo tem menos de 4
     if (party.leaderId !== h.id || party.members.length >= 4) return;
   } else if (
@@ -4021,10 +4122,14 @@ function follow(w: World, h: HeroEntity): void {
   const leader = groupLeader(w, h);
   if (!leader || !followingHuman(w, h)) return setMode(w, h, 'decide');
   const heroLed = leader.id !== w.human.id;
-  // grupo só de heróis: precisa da vila, sai e resolve a vida; não segura ninguém
-  if (heroLed && !humanInParty(w, h) && needsTown(w, h)) {
-    leaveHeroParty(w, h, 'town');
-    return planTown(w, h);
+  // grupo só de heróis: precisa da vila — vai, repõe (vida e mana) e volta para o grupo (antes saía do grupo e cada um
+  // seguia sozinho: o grupo de 4 quase nunca caçava junto)
+  if (heroLed && !humanInParty(w, h) && needsTown(w, h) && !isPzLocked(w, h.id)) {
+    planTown(w, h, undefined, 'follow', true);
+    if (b.mode === 'town') {
+      b.townOrdered = true;
+      return;
+    }
   }
   // o líder foi à cidade: aproveita para vender o loot, guardar e comprar poções e itens (cada um resolve a própria vida)
   if (inTown(w, leader) && !isPzLocked(w, h.id) && (needsTown(w, h) || townErrands(w, h)))
