@@ -12,6 +12,7 @@ import { migratePotionLocks } from '../../domain/rules/economy';
 import { isVocationId } from '../../domain/value-objects/ids';
 import { MAX_LEVEL, levelForXp } from '../../domain/rules/experience';
 import { sanitizeName } from '../../domain/rules/character';
+import { MAX_SKILL, magicFromManaSpent, magicManaSpent } from '../../domain/rules/skills';
 
 export const SAVE_VERSION = 3;
 
@@ -90,7 +91,7 @@ export function parseSave(data: GameData, raw: unknown, start?: { x: number; y: 
   for (const s of SKILL_IDS) {
     const r = skillsRaw[s];
     const base = s === 'magic' ? 0 : data.balance.skills.startLevel;
-    skills[s] = { level: Math.floor(num(isObj(r) ? r.level : undefined, base, base, 200)), tries: num(isObj(r) ? r.tries : undefined, 0, 0, 1e9) };
+    skills[s] = { level: Math.floor(num(isObj(r) ? r.level : undefined, base, base, MAX_SKILL)), tries: num(isObj(r) ? r.tries : undefined, 0, 0, 1e13) };
   }
   const slots = data.balance.player.inventorySlots;
   const invRaw = Array.isArray(c.inventory) ? c.inventory : [];
@@ -146,6 +147,8 @@ export function parseSave(data: GameData, raw: unknown, start?: { x: number; y: 
   };
   // magos só com varinha: arma errada sai do slot e entra a varinha/cajado do nível
   fixMageWeapon(data, character);
+  // curva de Magic Level nova (dez/2026): o ML é recalculado pela mana total já gasta (uma vez)
+  migrateMagicCurve(data, character);
   // poções deixaram de ficar fora do "vender tudo" sozinhas: as que ele já tem entram travadas (uma vez)
   migratePotionLocks(character);
   if (isOldSeason({ season: typeof c.season === 'number' ? c.season : undefined })) {
@@ -157,6 +160,29 @@ export function parseSave(data: GameData, raw: unknown, start?: { x: number; y: 
   if (!(typeof c.world === 'number' && c.world >= WORLD_VERSION) && start) character.position = { ...start };
   character.world = WORLD_VERSION;
   return { version: SAVE_VERSION, savedAt: num(file.savedAt, Date.now()), character };
+}
+
+/**
+ * Curva de Magic Level até dez/2026: mana para subir do ML n = 60 · crescimento^n · multiplicador. A mana já gasta
+ * (que é o que o save guarda, em forma de nível + progresso) é preservada e convertida para a curva atual.
+ */
+const OLD_MAGIC_CURVE: Record<string, { mult: number; growth: number }> = {
+  sorcerer: { mult: 1, growth: 1.18 },
+  druid: { mult: 1, growth: 1.18 },
+  paladin: { mult: 1.4, growth: 1.3 },
+  knight: { mult: 3, growth: 1.4 },
+};
+export const MAGIC_CURVE_FLAG = 'magicCurveV2';
+
+export function migrateMagicCurve(data: GameData, c: CharacterState): void {
+  if (c.flags[MAGIC_CURVE_FLAG]) return;
+  c.flags[MAGIC_CURVE_FLAG] = true;
+  const old = OLD_MAGIC_CURVE[c.vocation];
+  if (!old) return;
+  const legacy = { ...data.balance, magic: { ...data.balance.magic, baseMana: 60 } };
+  const spent = magicManaSpent(c.skills.magic, old.mult, legacy, old.growth);
+  const voc = data.vocations[c.vocation];
+  c.skills.magic = magicFromManaSpent(spent, voc.skillMultipliers.magic, data.balance, voc.magicGrowth);
 }
 
 /** Configurações individuais: só grupos conhecidos e valores simples (texto curto, número finito, sim/não). */

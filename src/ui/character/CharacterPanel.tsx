@@ -40,6 +40,7 @@ export function CharacterPanel({ onClose }: { onClose: () => void }) {
           {row('Intervalo de ataque', `${(stats.attackInterval / 1000).toFixed(2)}s`)}
           {row('Armadura', stats.armor)}
           {row('Defesa (escudo)', stats.shieldDefense)}
+          {row('Poder mágico', stats.magicPower.toLocaleString('pt-BR'))}
           {row('Velocidade', p.speed.toFixed(1))}
           {stats.damageReduction > 0 && row('Redução de dano', `${Math.round(stats.damageReduction * 100)}%`)}
         </div>

@@ -266,7 +266,7 @@ function performBasicAttack(w: World, target: MonsterEntity | PlayerEntity): voi
   }
   let raw: number;
   if (weapon.kind === 'wand') {
-    raw = rollWandDamage(weapon.damage ?? [4, 8], p.stats.magicLevel, voc.damage.magic, w.rng);
+    raw = rollWandDamage(weapon.damage ?? [4, 8], p.stats.magicPower, voc.damage.magic, w.rng);
   } else {
     const cfg = w.data.balance.combat;
     const pointBlank = weapon.kind === 'distance' && chebyshev(p, target) <= 1;
@@ -512,7 +512,7 @@ function rollBasicDamage(w: World, a: PlayerEntity): number {
   const weapon = a.stats.weapon;
   const voc = w.data.vocations[a.character.vocation];
   if (weapon.training && weapon.damage) return rollRange(weapon.damage as [number, number], w.rng);
-  if (weapon.kind === 'wand') return rollWandDamage(weapon.damage ?? [4, 8], a.stats.magicLevel, voc.damage.magic, w.rng);
+  if (weapon.kind === 'wand') return rollWandDamage(weapon.damage ?? [4, 8], a.stats.magicPower, voc.damage.magic, w.rng);
   const mod =
     (weapon.kind === 'distance' ? voc.damage.distance * (1 + a.stats.distanceDamageBonus) : voc.damage.melee) *
     (1 + a.stats.basicDamageBonus);
@@ -578,6 +578,7 @@ function killPlayer(w: World, killer: DamageSource): void {
       w.data.balance.player.deathSkillPenalty,
       voc.skillMultipliers[id],
       w.data.balance,
+      voc.magicGrowth,
     );
     if (c.skills[id].level < before) lostSkills.push(`${SKILL_LABEL[id]} ${before}→${c.skills[id].level}`);
   }

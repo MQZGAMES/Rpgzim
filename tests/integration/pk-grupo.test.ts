@@ -13,7 +13,7 @@ import { advance, makeSim } from '../helpers';
 
 const D = GAME_DATA;
 
-function addHero(sim: GameSimulation, id: string, level: number): HeroEntity {
+function addHero(sim: GameSimulation, id: string, level: number, magic = 0): HeroEntity {
   const def = D.heroes[id]!;
   const c = createCharacter(D, {
     id: def.slotId,
@@ -23,6 +23,7 @@ function addHero(sim: GameSimulation, id: string, level: number): HeroEntity {
     position: sim.world.map.playerStart,
   });
   c.level = level;
+  c.skills.magic.level = magic;
   const h = sim.addHero(def, c) as HeroEntity;
   h.character.mana = h.stats.maxMana;
   h.character.health = h.stats.maxHealth;
@@ -96,7 +97,8 @@ describe('PK em grupo com magias', () => {
     const sim = makeSim('knight', { seed: 22 });
     const w = sim.world;
     const at = field(sim);
-    const h = addHero(sim, 'mano_cura', 30);
+    // ML 20 (um druid nível 30 de verdade): a Rajada Glacial pede ML 1, e com ML pela mana gasta ninguém sobe do zero na luta
+    const h = addHero(sim, 'mano_cura', 30, 20);
     const foe = addHero(sim, 'boladex', 30);
     foe.brain.nextThinkAt = Infinity;
     sim.teleportPlayer(at.x, at.y);

@@ -10,7 +10,9 @@ reais do jogo em [`BALANCE-REPORT.md`](BALANCE-REPORT.md) por `tests/tools/balan
 - **XP total** para o nível L = `45 · (L − 1)^2,15` (nv 2: 45 · nv 5: 885 · nv 10: ≈ 5 070 · nv 20: ≈ 25 300).
 - **Skills** (Sword/Axe/Club/Distance/Shielding): tentativas para subir do nível n = `22 · 1,12^(n − 10) · multiplicador`.
   Multiplicador menor = vocação aprende mais rápido (Knight 1 nas armas corpo a corpo, Paladin 1 em Distance).
-- **Magic Level**: mana gasta para subir do ML n = `60 · 1,25^n · multiplicador` (magos 1, Paladin 1,4, Knight 3).
+- **Magic Level**: mana gasta em magias (a absorvida pelo Escudo de Mana não conta) para subir do ML n =
+  `1000 · crescimento^n · multiplicador`, por vocação: Sorcerer 2,76 e 1,05; Druid 1,93 e 1,05; Paladin 2,56 e 1,2;
+  Knight 7,78 e 1,3. Sem teto: cada nível custa mais que o anterior. Detalhes em "Magic Level pela mana gasta".
 - **Morte**: perde 100% de um nível de XP (`player.deathXpPenalty = 1`; o que falta no nível atual sai do anterior, então o personagem desce um nível mantendo o mesmo progresso: 40% no nível N vira 40% do N-1) e 100% do treino de um nível em cada skill (`player.deathSkillPenalty = 1`), que nunca caem abaixo de 10 (ML 0). Era 50% até nov/2026.
 - **PvP**: golpes e magias de um personagem em outro (jogador ou NPC humano) causam 50% do dano (`combat.pvpDamageMultiplier`); em criaturas o dano é cheio.
 - **Mana natural**: a cada 2 s, só a base da vocação (Sorcerer/Druid 15, Paladin 10, Knight 5), sem bônus de nível, como no Tibia; na PZ não volta. A mana de verdade vem das poções.
@@ -36,8 +38,10 @@ permite escudo, então o Paladin treina Distance e Shielding ao mesmo tempo.
 ## Fórmulas de combate (resumo)
 
 - Golpe físico: máx = `(ataque · (skill + 10) / 20 + nível / 3) · modificador da vocação`, rolado entre 35% e 100%.
-- Varinhas/cajados: dano fixo da arma + `0,5 · ML`, vezes o modificador mágico da vocação.
-- Magias de ataque dos magos: `(nível · fator + ML · poder + base) · (1 + dano médio da varinha / 150)` — crescem
+- **Poder mágico (PM)** = `ML · peso + base` da vocação (Sorcerer/Druid 0,55·ML + 22, Paladin 0,76·ML + 12,7,
+  Knight 0,95·ML + 9,35). É o que entra no lugar do ML em todas as fórmulas de magia e varinha.
+- Varinhas/cajados: dano fixo da arma + `0,5 · PM`, vezes o modificador mágico da vocação.
+- Magias de ataque dos magos: `(nível · fator + PM · poder + base) · (1 + dano médio da varinha / 150)` — crescem
   com a varinha, como as magias de golpe/flecha crescem com o ataque da arma (`· (1 + ataque / 20)`).
 
 ## Dano por vocação até o nível 100 (out/2026)
@@ -596,3 +600,29 @@ e `tests/tools/hero-deaths.test.ts`:
   parado na fuga sem rota com casas livres em volta; agora ele procura uma saída alguns passos adiante e o mago sem mana
   e sem poção de mana foge antes.
 - Paladin solo (Distanciado, 90 min do nível 1): XP +15% / +0%, abates +8% / +7%, 0 mortes.
+
+## Magic Level pela mana gasta (dez/2026)
+Antes o ML dos magos disparava no começo (≈30 na primeira hora) e empacava (≈58 no nível 200, porque cada nível custava
+18% a mais): ML 100 era impossível. O Paladin chegava a 25 no nível 40 e o Knight a 18.
+- **Medição** (`tests/tools/ml-rate.test.ts`, heróis soltos 30 min nos níveis 15, 40, 80, 130 e 180, semente 11, mediana
+  de 5–6 heróis por vocação): mana gasta por hora em magias — Sorcerer 48k → 146k (cresce com o nível), Druid 30k → 52k,
+  Paladin ≈ 23k e Knight ≈ 17k → 30k. XP/h ≈ 650 × nível.
+- **Curva nova**: `1000 · crescimento^ML · multiplicador` por vocação, calibrada pela mana acumulada nesse ritmo:
+
+  | Vocação | mult. | cresc. | meta | mana da meta | ML no nv 40 / 100 / 200 (estimado) |
+  |---|---|---|---|---|---|
+  | Sorcerer | 2,76 | 1,05 | 100 | 7,2 M (≈1,3× a mana até o nv 200) | 46 / 72 / 94 |
+  | Druid | 1,93 | 1,05 | 100 | 5,0 M (≈2× a mana até o nv 200) | 42 / 65 / 85 |
+  | Paladin | 2,56 | 1,2 | 25 | 1,2 M (≈ nv 180) | 15 / 21 / 25 |
+  | Knight | 7,78 | 1,3 | 15 | 1,3 M (≈ nv 180) | 7 / 12 / 15 |
+
+  Depois da meta continua subindo, com cada nível 5% (magos), 20% (Paladin) ou 30% (Knight) mais caro. Teto técnico 999
+  (vale também para as skills de combate).
+- **Poder mágico**: como cada vocação tem o ML numa escala própria, as fórmulas usam PM = ML · peso + base. Os pesos
+  fazem o PM seguir o ML antigo ao longo da evolução (mesmo dano e cura de antes do nível 15 ao 60), com ganho no fim:
+  magos +19% de PM no nv 100 e +26% no nv 200 (≈ +10–15% no dano e na cura das magias). Paladin e Knight: PM igual ao ML
+  antigo em toda a faixa (as curas deles não mudam). O Grimório mostra o PM da vocação.
+- **Personagens existentes** (inclusive heróis): no carregamento, uma vez (marca `magicCurveV2`), o ML antigo vira a mana
+  total gasta pela curva antiga e é recalculado na curva nova. Ex.: Sorcerer ML 50 → 65; Paladin 25 → 15; Knight 18 → 8,
+  com o mesmo poder mágico ou um pouco mais.
+- A perda de ML na morte passou a usar a curva da vocação (antes usava a curva padrão).

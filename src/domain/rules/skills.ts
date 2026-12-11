@@ -3,7 +3,8 @@
 import type { BalanceConfig, SkillId } from '../entities/definitions';
 import type { SkillState } from '../entities/character';
 
-export const MAX_SKILL = 150;
+/** Sem teto prático: cada nível custa mais que o anterior (exponencial), então o avanço só fica mais difícil. */
+export const MAX_SKILL = 999;
 
 /** Tentativas necessárias para avançar do nível `level` para `level + 1`. */
 export function triesForNextLevel(
@@ -68,10 +69,17 @@ export function skillFloor(skill: SkillId, balance: BalanceConfig): number {
  * Se o treino acumulado não bastar, desce um nível (continuando do fim do nível anterior),
  * mas nunca abaixo do piso (10 para skills de combate).
  */
-export function applySkillDeathLoss(skill: SkillId, state: SkillState, fraction: number, vocationMultiplier: number, balance: BalanceConfig): SkillState {
+export function applySkillDeathLoss(
+  skill: SkillId,
+  state: SkillState,
+  fraction: number,
+  vocationMultiplier: number,
+  balance: BalanceConfig,
+  magicGrowth?: number,
+): SkillState {
   const floor = skillFloor(skill, balance);
   if (state.level <= floor && state.tries <= 0) return { level: Math.max(floor, state.level), tries: 0 };
-  let loss = triesForNextLevel(skill, state.level, vocationMultiplier, balance) * fraction;
+  let loss = triesForNextLevel(skill, state.level, vocationMultiplier, balance, magicGrowth) * fraction;
   let { level, tries } = state;
   while (loss > 0) {
     if (tries >= loss) {
@@ -80,11 +88,23 @@ export function applySkillDeathLoss(skill: SkillId, state: SkillState, fraction:
     } else if (level > floor) {
       loss -= tries;
       level -= 1;
-      tries = triesForNextLevel(skill, level, vocationMultiplier, balance) - 1;
+      tries = triesForNextLevel(skill, level, vocationMultiplier, balance, magicGrowth) - 1;
     } else {
       tries = 0;
       loss = 0;
     }
   }
   return { level, tries: Math.floor(tries) };
+}
+
+/** Mana total gasta para chegar a este Magic Level (somando o progresso no nível atual). */
+export function magicManaSpent(state: SkillState, vocationMultiplier: number, balance: BalanceConfig, magicGrowth?: number): number {
+  let total = state.tries;
+  for (let n = 0; n < state.level; n++) total += triesForNextLevel('magic', n, vocationMultiplier, balance, magicGrowth);
+  return total;
+}
+
+/** Magic Level equivalente a uma quantidade de mana gasta (usado para converter saves à curva nova). */
+export function magicFromManaSpent(mana: number, vocationMultiplier: number, balance: BalanceConfig, magicGrowth?: number): SkillState {
+  return trainSkill('magic', { level: 0, tries: 0 }, Math.max(0, mana), vocationMultiplier, balance, magicGrowth).state;
 }

@@ -1,4 +1,5 @@
 import { SPELLS } from '../../data/spells';
+import { VOCATIONS } from '../../data/vocations';
 import { spellDetails } from '../../domain/rules/spellDetails';
 import { useSession, useSnap } from '../../integration/game-ui-bridge/hooks';
 import { ItemIcon, Panel, PixelButton } from '../common/primitives';
@@ -14,6 +15,8 @@ export function SpellBookPanel({ onClose }: { onClose: () => void }) {
   const session = useSession();
   const book = useSnap((s) => s.spellbook);
   const hotbar = useSnap((s) => s.hotbar.map((h) => h.spell?.id ?? null));
+  const vocation = useSnap((s) => s.player.vocation);
+  const magicPower = VOCATIONS[vocation as keyof typeof VOCATIONS]?.magicPower;
   return (
     <Panel title="Grimório" onClose={onClose} icon="ui_book" wide>
       <div className="mb-2 flex items-center gap-2">
@@ -41,7 +44,7 @@ export function SpellBookPanel({ onClose }: { onClose: () => void }) {
               </div>
               <div className="text-[12px] leading-snug text-parchment">{s.description}</div>
               <div className="mt-2 space-y-1 text-[12px] text-parchment">
-                {spellDetails(SPELLS[s.id]!).map((line) => (
+                {spellDetails(SPELLS[s.id]!, magicPower).map((line) => (
                   <p key={line}>{line}</p>
                 ))}
               </div>

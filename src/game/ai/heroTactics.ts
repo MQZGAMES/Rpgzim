@@ -55,7 +55,7 @@ export function spellAverage(w: World, h: PlayerEntity, spellId: string): number
   const f = spell.formula;
   const power =
     f.kind === 'magic'
-      ? h.stats.magicLevel
+      ? h.stats.magicPower
       : f.kind === 'distance'
         ? h.stats.skills.distance
         : h.stats.skills[h.stats.weapon.skill === 'magic' ? 'club' : h.stats.weapon.skill];

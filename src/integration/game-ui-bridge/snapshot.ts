@@ -184,6 +184,8 @@ export interface UiSnapshot {
     range: number;
     attackInterval: number;
     magicLevel: number;
+    /** Poder mágico: o Magic Level na escala da vocação, usado nas fórmulas das magias. */
+    magicPower: number;
     damageReduction: number;
   };
   skills: { id: SkillId; label: string; level: number; base: number; pct: number }[];
@@ -672,6 +674,7 @@ export function buildSnapshot(sim: GameSimulation, version: number): UiSnapshot 
       range: p.stats.weapon.range,
       attackInterval: p.stats.attackIntervalMs,
       magicLevel: p.stats.magicLevel,
+      magicPower: Math.round(p.stats.magicPower * 10) / 10,
       damageReduction: p.stats.damageReduction,
     },
     skills: SKILL_IDS.map((id) => ({
