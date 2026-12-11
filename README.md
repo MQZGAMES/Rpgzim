@@ -66,7 +66,9 @@ npm run test:e2e     # fluxos no navegador (Playwright, usa o Chrome instalado)
   com IA que contorna obstáculos (A*) e, ao se afastar demais do ponto de nascimento (3× a distância antiga),
   volta por teleporte com a vida cheia; loot, ouro, 3 lojas,
   **Banco de Pedraluz** (depósito de 50 espaços e ouro guardado, seguros na morte; mochila de 35 espaços), NPC tutorial.
-- XP e níveis, skills (Sword/Axe/Club/Distance/Shielding) e Magic Level com curvas exponenciais.
+- XP e níveis, skills (Sword/Axe/Club/Distance/Shielding) e Magic Level com curvas exponenciais, sem teto. O Magic Level
+  sobe pela mana gasta em magias, com curva própria por vocação (um mago forte chega a 100, o Paladin a 25 e o Knight a 15,
+  com esforço) e entra nas magias como poder mágico.
   Shielding no estilo Tibia (até 2 atacantes por janela, só treina lutando) e **armas de treino** (ataque 1,
   dano fixo 1–2) para treinar a skill desejada sem matar o monstro rápido.
 - Lojas: o mercador compra o loot (inclusive as flechas antigas). Na venda, o que
@@ -353,8 +355,7 @@ retirar) — e pensado primeiro para o celular.
   equipamento do loot que venderiam barato ao NPC (e retiram o que ficar 30 min sem comprador).
 - **Decisões rápidas na vila**: visita de no máximo ~45 s (antes 75 s), cada parada ~18 s, menos tempo de praça e, ao
   terminar, direto para a caça.
-- **Magos**: cada vocação tem a própria curva de Magic Level — Sorcerer/Druid sobem muito mais rápido (1,18 por nível),
-  Paladin 1,3 e Knight 1,4 —, e a cura (*Respiro Vital*, *Cura Intensa*) passou a depender bem mais do Magic Level do
+- **Magos**: cada vocação tem a própria curva de Magic Level (recalibrada em dez/2026, veja `docs/BALANCE.md`), e a cura (*Respiro Vital*, *Cura Intensa*) passou a depender bem mais do Magic Level do
   que do nível: o mago cura várias vezes mais que o Knight. As magias de ataque de Sorcerer e Druid custam mais mana
   conforme o nível (ex.: *Lança de Chamas* 25 no nível 1, 52 no 60), então a poção de mana volta a ser necessária.
 - **2 magias inéditas por vocação**, para escolher no painel de atalhos (a barra padrão continua a mesma):

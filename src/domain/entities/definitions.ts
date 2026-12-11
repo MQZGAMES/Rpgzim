@@ -184,6 +184,11 @@ export interface VocationDef {
    * mais suave (o ML deles fica muito acima), Knight a mais íngreme.
    */
   magicGrowth?: number;
+  /**
+   * Poder mágico (o que entra nas fórmulas das magias, curas e varinhas) = Magic Level × perLevel + base. Cada vocação
+   * tem o ML numa escala própria (o do Knight sobe bem menos), e isso deixa o ponto de ML com peso proporcional.
+   */
+  magicPower?: { perLevel: number; base: number };
   /** Modificadores de dano/cura por categoria. */
   damage: { melee: number; distance: number; magic: number; healing: number };
   /** Redução de dano físico adicional (0..1). */

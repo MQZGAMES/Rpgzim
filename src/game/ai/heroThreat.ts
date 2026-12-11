@@ -54,7 +54,7 @@ export function heroDpsVs(w: World, h: PlayerEntity, m: MonsterEntity, live = fa
   const weapon = h.stats.weapon;
   let avg: number;
   if (weapon.kind === 'wand')
-    avg = ((weapon.damage?.[0] ?? 4) + (weapon.damage?.[1] ?? 8)) / 2 + h.stats.magicLevel * 0.5;
+    avg = ((weapon.damage?.[0] ?? 4) + (weapon.damage?.[1] ?? 8)) / 2 + h.stats.magicPower * 0.5;
   else {
     const mod =
       (weapon.kind === 'distance' ? voc.damage.distance * (1 + h.stats.distanceDamageBonus) : voc.damage.melee) *
@@ -76,7 +76,7 @@ export function heroDpsVs(w: World, h: PlayerEntity, m: MonsterEntity, live = fa
   // (ia para o ninho de aranhas socando 2 de dano e ficava preso curando para sempre)
   if (!h.character.equipment.mainHand && h.character.vocation !== 'knight') {
     const lv = h.character.level;
-    const perCast = (10 + lv * 0.4 + h.stats.magicLevel * 1.8) * 0.9;
+    const perCast = (10 + lv * 0.4 + h.stats.magicPower * 1.8) * 0.9;
     const cost = 10 + lv * 0.25;
     const potMana = h.character.inventory.reduce((s, st) => {
       const use = st && w.data.items[st.itemId]?.use;
@@ -231,8 +231,8 @@ export function sustainHp(w: World, h: HeroEntity, seconds: number): number {
   const spell =
     voc === 'druid' || voc === 'sorcerer'
       ? Math.min(
-          (h.character.mana / 20) * (22 + h.character.level * 0.6 + h.stats.magicLevel * 2),
-          ((22 + h.character.level * 0.6 + h.stats.magicLevel * 2) / 2) * seconds,
+          (h.character.mana / 20) * (22 + h.character.level * 0.6 + h.stats.magicPower * 2),
+          ((22 + h.character.level * 0.6 + h.stats.magicPower * 2) / 2) * seconds,
         ) * (voc === 'druid' ? 0.35 : 0.2)
       : 0;
   return h.character.health + drink + shield + spell;

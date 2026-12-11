@@ -200,7 +200,7 @@ export function castSpell(w: World, spellId: string): boolean {
   if (spell.effect === 'damage' && spell.formula) {
     const power =
       spell.formula.kind === 'magic'
-        ? p.stats.magicLevel
+        ? p.stats.magicPower
         : spell.formula.kind === 'distance'
           ? p.stats.skills.distance
           : p.stats.skills[p.stats.weapon.skill === 'magic' ? 'club' : p.stats.weapon.skill];
@@ -257,7 +257,7 @@ export function castSpell(w: World, spellId: string): boolean {
   } else if (spell.effect === 'heal' && spell.formula) {
     const range = spellRange(
       spell.formula,
-      { level: c.level, power: p.stats.magicLevel, weaponAttack: 0 },
+      { level: c.level, power: p.stats.magicPower, weaponAttack: 0 },
       voc.damage.healing,
     );
     const amount = rollRange(range, w.rng);

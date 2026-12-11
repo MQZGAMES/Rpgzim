@@ -50,7 +50,8 @@ export function createCharacter(
     hotbar: defaultHotbar(data, opts.vocation),
     hotbarSet: 0,
     hotbarSets: Array.from({ length: HOTBAR_SETS }, () => defaultHotbar(data, opts.vocation)),
-    flags: {},
+    // já nasce na curva de Magic Level atual (o save não precisa ser convertido)
+    flags: { magicCurveV2: true },
     stats: { monstersKilled: 0, deaths: 0, playTimeMs: 0 },
     createdAt: opts.now,
     updatedAt: opts.now,

@@ -6,8 +6,8 @@ export const BALANCE: BalanceConfig = {
   experience: { base: 45, exponent: 2.15 },
   // Tentativas para subir do nível n: 22 * 1.12^(n - 10) * multiplicador da vocação
   skills: { startLevel: 10, baseTries: 22, growth: 1.12 },
-  // Mana gasta para subir do Magic Level n: 60 * 1.25^n * multiplicador da vocação
-  magic: { baseMana: 60, growth: 1.25 },
+  // Mana gasta para subir do Magic Level n: 1000 * crescimento^n * multiplicador (os dois por vocação, em vocations.ts)
+  magic: { baseMana: 1000, growth: 1.05 },
   combat: {
     globalSpellCooldownMs: 1000,
     // exaustão entre magias de ataque e entre magias de cura (grupos separados: dá para atacar e curar juntos)

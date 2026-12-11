@@ -10,6 +10,7 @@ import { SaveService } from '../../src/game/persistence/SaveService';
 import type { SaveFile } from '../../src/game/persistence/saveSchema';
 import { createRng } from '../../src/domain/value-objects/rng';
 import { countItem } from '../../src/domain/rules/inventory';
+import { triesForNextLevel } from '../../src/domain/rules/skills';
 import { isMoving } from '../../src/game/movement/movement';
 import { buildingAt } from '../../src/game/world/GameMap';
 import { advance, fixedLoot, makeSim, runUntil, worldMap, T } from '../helpers';
@@ -275,10 +276,16 @@ describe('magias', () => {
     const sim = makeSim('druid');
     const p = sim.world.player;
     expect(p.character.skills.magic.level).toBe(0);
+    // o ML 1 do Druid custa ~1.930 de mana: começa perto do fim e vê cada cura somar a mana gasta até virar o nível
+    const need = triesForNextLevel('magic', 0, GAME_DATA.vocations.druid.skillMultipliers.magic, GAME_DATA.balance, GAME_DATA.vocations.druid.magicGrowth);
+    p.character.skills.magic.tries = need - 60;
+    let last = p.character.skills.magic.tries;
     for (let i = 0; i < 6; i++) {
       p.character.mana = p.stats.maxMana;
       p.character.health = 10;
       expect(sim.castSpell('light_heal')).toBe(true);
+      if (p.character.skills.magic.level === 0) expect(p.character.skills.magic.tries).toBeGreaterThan(last);
+      last = p.character.skills.magic.tries;
       advance(sim, 2100);
     }
     expect(p.character.skills.magic.level).toBeGreaterThanOrEqual(1);

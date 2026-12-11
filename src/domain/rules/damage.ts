@@ -31,9 +31,10 @@ export function distanceHitChance(skill: number): number {
 }
 
 /** Dano fixo de varinhas/cajados com pequeno bônus de Magic Level. */
-export function rollWandDamage(range: readonly [number, number], magicLevel: number, vocationModifier: number, rng: Rng): number {
+/** Golpe de varinha/cajado: dano da arma + metade do poder mágico. */
+export function rollWandDamage(range: readonly [number, number], magicPower: number, vocationModifier: number, rng: Rng): number {
   const [min, max] = range;
-  return Math.max(1, Math.round((min + (max - min) * rng.next() + magicLevel * 0.5) * vocationModifier));
+  return Math.max(1, Math.round((min + (max - min) * rng.next() + magicPower * 0.5) * vocationModifier));
 }
 
 export interface FormulaInput {

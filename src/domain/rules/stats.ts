@@ -22,6 +22,8 @@ export interface DerivedStats {
   armor: number;
   shieldDefense: number;
   magicLevel: number;
+  /** Magic Level convertido pela escala da vocação: é o que as fórmulas das magias usam. */
+  magicPower: number;
   skills: Record<SkillId, number>;
   speed: number;
   attackIntervalMs: number;
@@ -91,6 +93,7 @@ export function computeStats(data: GameData, c: CharacterState, buffs: readonly 
     armor,
     shieldDefense,
     magicLevel: skills.magic,
+    magicPower: magicPowerFor(skills.magic, voc),
     skills,
     speed,
     attackIntervalMs: Math.round(baseInterval * (1 - attackSpeed)),
@@ -105,4 +108,10 @@ export function computeStats(data: GameData, c: CharacterState, buffs: readonly 
 /** Valor efetivo da skill usada pela arma (varinhas usam Magic Level). */
 export function weaponSkillLevel(stats: DerivedStats): number {
   return stats.weapon.skill === 'magic' ? stats.magicLevel : stats.skills[stats.weapon.skill];
+}
+
+/** Poder mágico de um Magic Level nesta vocação (ML × peso + base). */
+export function magicPowerFor(ml: number, voc: { magicPower?: { perLevel: number; base: number } }): number {
+  const k = voc.magicPower ?? { perLevel: 1, base: 0 };
+  return ml * k.perLevel + k.base;
 }

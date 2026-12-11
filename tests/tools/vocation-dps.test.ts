@@ -3,6 +3,7 @@
 // treino). Mostra quem está fraco e como o dano cresce. Uso: RPGZIM_TOOLS=1 npx vitest run tests/tools/vocation-dps.test.ts
 import { test } from 'vitest';
 import { GAME_DATA } from '../../src/data';
+import { magicPowerFor } from '../../src/domain/rules/stats';
 import { maxWeaponDamage, spellRange, distanceHitChance } from '../../src/domain/rules/damage';
 import type { ItemDef, MonsterDef, SpellDef } from '../../src/domain/entities/definitions';
 import type { VocationId } from '../../src/domain/value-objects/ids';
@@ -30,8 +31,8 @@ function skillFrom(tries: number, mult: number): number {
   }
   return n;
 }
-function mlFrom(mana: number, mult: number): number {
-  const { baseMana, growth } = D.balance.magic;
+function mlFrom(mana: number, mult: number, growth = D.balance.magic.growth): number {
+  const { baseMana } = D.balance.magic;
   let n = 0;
   let left = mana;
   while (left >= baseMana * growth ** n * mult) {
@@ -53,7 +54,8 @@ function skillsAt(voc: VocationId, L: number) {
   return {
     melee: skillFrom(sec * (voc === 'knight' ? atk : 0.02), v.skillMultipliers.sword),
     distance: skillFrom(sec * (voc === 'paladin' ? atk : 0.02), v.skillMultipliers.distance),
-    magic: mlFrom(sec * mr, v.skillMultipliers.magic),
+    magic: mlFrom(sec * mr, v.skillMultipliers.magic, v.magicGrowth),
+    power: magicPowerFor(mlFrom(sec * mr, v.skillMultipliers.magic, v.magicGrowth), v),
   };
 }
 
@@ -95,7 +97,7 @@ export function vocationDps(voc: VocationId, L: number) {
   // golpe automático
   let basic = 0;
   if (w?.weapon?.kind === 'wand') {
-    const dmg = ((w.weapon.damage?.[0] ?? 4) + (w.weapon.damage?.[1] ?? 8)) / 2 + sk.magic * 0.5;
+    const dmg = ((w.weapon.damage?.[0] ?? 4) + (w.weapon.damage?.[1] ?? 8)) / 2 + sk.power * 0.5;
     basic = (dmg * v.damage.magic * res(w.weapon.element)) / (v.attackIntervalMs / 1000);
   } else if (w) {
     const skill = voc === 'paladin' ? sk.distance : sk.melee;
@@ -111,7 +113,7 @@ export function vocationDps(voc: VocationId, L: number) {
       s.effect === 'damage' && !!s.formula && !s.attract && s.minLevel <= L,
     );
   const value = (s: (typeof spells)[number], targets: number) => {
-    const power = s.formula.kind === 'magic' ? sk.magic : s.formula.kind === 'distance' ? sk.distance : sk.melee;
+    const power = s.formula.kind === 'magic' ? sk.power : s.formula.kind === 'distance' ? sk.distance : sk.melee;
     const mod = s.formula.kind === 'magic' ? v.damage.magic : s.formula.kind === 'distance' ? v.damage.distance : v.damage.melee;
     const wandPower = w?.weapon?.kind === 'wand' ? ((w.weapon.damage?.[0] ?? 0) + (w.weapon.damage?.[1] ?? 0)) / 2 : 0;
     const raw = avg(spellRange(s.formula, { level: L, power, weaponAttack, wandPower }, mod));

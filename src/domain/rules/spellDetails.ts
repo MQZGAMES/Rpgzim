@@ -4,12 +4,12 @@ import { WAND_SPELL_SCALE } from './damage';
 const n = (value: number) => Number(value.toFixed(3)).toLocaleString('pt-BR');
 const tiles = (v: number) => `${v} ${v === 1 ? 'casa' : 'casas'}`;
 
-/** Coefficients come directly from the spell used by combat. */
-export function spellDetails(s: SpellDef): string[] {
+/** Coefficients come directly from the spell used by combat. `magicPower` is the reader's vocation scale, if known. */
+export function spellDetails(s: SpellDef, magicPower?: { perLevel: number; base: number }): string[] {
   const lines: string[] = [];
   if (s.formula) {
     const f = s.formula;
-    const power = f.kind === 'magic' ? 'ML' : f.kind === 'distance' ? 'skill de distância' : 'skill da arma';
+    const power = f.kind === 'magic' ? 'PM' : f.kind === 'distance' ? 'skill de distância' : 'skill da arma';
     const sum = `${n(f.levelFactor)} × nível + ${n(f.powerFactor)} × ${power}`;
     const formula =
       f.kind === 'magic'
@@ -22,7 +22,8 @@ export function spellDetails(s: SpellDef): string[] {
     lines.push(
       `${s.effect === 'heal' ? 'Cura' : 'Dano'}: ${formula}${wand} × bônus da vocação × (${n(f.min)} a ${n(f.max)}). Resultado arredondado.`,
     );
-    const ml = f.kind === 'magic' ? '; ML = Magic Level' : '';
+    const pm = magicPower ? `${n(magicPower.perLevel)} × ML + ${n(magicPower.base)} na sua vocação` : 'Magic Level × peso da vocação + base';
+    const ml = f.kind === 'magic' ? `; PM = poder mágico = ${pm}; ML = Magic Level` : '';
     lines.push(
       s.effect === 'heal'
         ? `Recuperação limitada à vida máxima${ml}.`
